@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import type { Enlace, EstadoCaptura, EstadoRed, Interfaz, Lab, Nodo, TipoNodo } from '../api/tipos';
+import type { Enlace, EstadoCaptura, EstadoRed, Interfaz, Lab, Nodo, Nota, PduSimple, TipoNodo } from '../api/tipos';
+import { nuevaNota, nuevoPdu, pdusSin } from './escenario';
 import { ejemplo3Pc } from './ejemplos';
 export { EJEMPLOS, ejemplo3Pc } from './ejemplos';
 
@@ -23,6 +24,8 @@ const sel = (seleccion: Seleccion) => ({ seleccion, marcados: desdeSeleccion(sel
 interface EstadoLab {
   nodos: Nodo[];
   enlaces: Enlace[];
+  pdus: PduSimple[];            // escenario de PDU simples (se guarda con el laboratorio)
+  notas: Nota[];
   seleccion: Seleccion;
   marcados: Marcados;
   estadoRed: EstadoRed;
@@ -46,6 +49,11 @@ interface EstadoLab {
   cargar: (lab: Lab) => void;
   lab: () => Lab;
   avisar: (texto: string, tipo?: 'error' | 'info', detalles?: string[]) => void;
+  agregarPdu: (origen: string, destino: string) => PduSimple;
+  borrarPdu: (id: string) => void;
+  agregarNota: (x: number, y: number) => string;
+  moverNota: (id: string, x: number, y: number) => void;
+  editarNota: (id: string, texto: string) => void;
 }
 
 function siguienteNombre(nodos: Nodo[], tipo: TipoNodo) {
@@ -103,6 +111,8 @@ const inicial = leerGuardado() ?? ejemplo3Pc;
 export const useLab = create<EstadoLab>((set, get) => ({
   nodos: inicial.nodos,
   enlaces: inicial.enlaces,
+  pdus: inicial.pdus ?? [],
+  notas: inicial.notas ?? [],
   seleccion: null,
   marcados: NINGUNO,
   estadoRed: 'diseño',
@@ -180,23 +190,51 @@ export const useLab = create<EstadoLab>((set, get) => ({
   },
 
   // Borra lo marcado (uno o varios equipos y enlaces) y los enlaces de esos equipos.
-  borrarSeleccion: () => set((s) => ({ ...quitarMarcados(s, s.marcados), ...sel(null) })),
+  borrarSeleccion: () => set((s) => {
+    const borrados = new Set(s.marcados.nodos);
+    return {
+      ...quitarMarcados(s, s.marcados),
+      pdus: pdusSin(s.pdus, borrados),
+      notas: s.notas.filter((n) => !borrados.has(n.id)),
+      ...sel(null),
+    };
+  }),
 
   seleccionar: (seleccion) => set(sel(seleccion)),
 
   marcar: (marcados) => set({ marcados, seleccion: unica(marcados) }),
 
-  cargar: (lab) => set((s) => ({ nodos: lab.nodos, enlaces: lab.enlaces, cargas: s.cargas + 1, ...sel(null) })),
+  cargar: (lab) => set((s) => ({
+    nodos: lab.nodos, enlaces: lab.enlaces, pdus: lab.pdus ?? [], notas: lab.notas ?? [], cargas: s.cargas + 1, ...sel(null),
+  })),
 
-  lab: () => ({ version: 1, nodos: get().nodos, enlaces: get().enlaces }),
+  lab: () => {
+    const { nodos, enlaces, pdus, notas } = get();
+    return { version: 1, nodos, enlaces, ...(pdus.length ? { pdus } : {}), ...(notas.length ? { notas } : {}) };
+  },
+
+  agregarPdu: (origen, destino) => {
+    const pdu = nuevoPdu(get().pdus, origen, destino);
+    set((s) => ({ pdus: [...s.pdus, pdu] }));
+    return pdu;
+  },
+  borrarPdu: (id) => set((s) => ({ pdus: s.pdus.filter((p) => p.id !== id) })),
+
+  agregarNota: (x, y) => {
+    const nota = nuevaNota(get().notas, get().nodos.map((n) => n.id), x, y);
+    set((s) => ({ notas: [...s.notas, nota], ...sel({ tipo: 'nodo', id: nota.id }) }));
+    return nota.id;
+  },
+  moverNota: (id, x, y) => set((s) => ({ notas: s.notas.map((n) => (n.id === id ? { ...n, x, y } : n)) })),
+  editarNota: (id, texto) => set((s) => ({ notas: s.notas.map((n) => (n.id === id ? { ...n, texto: texto.slice(0, 500) } : n)) })),
 
   avisar: (texto, tipo = 'error', detalles) => set({ mensaje: { texto, tipo, detalles } }),
 }));
 
 // Autoguardado del diseño en este navegador (comodidad; el archivo JSON es el respaldo).
 useLab.subscribe((s, previo) => {
-  if (s.nodos === previo.nodos && s.enlaces === previo.enlaces) return;
+  if (s.nodos === previo.nodos && s.enlaces === previo.enlaces && s.pdus === previo.pdus && s.notas === previo.notas) return;
   try {
-    localStorage.setItem(GUARDADO, JSON.stringify({ version: 1, nodos: s.nodos, enlaces: s.enlaces }));
+    localStorage.setItem(GUARDADO, JSON.stringify(s.lab()));
   } catch { /* sin almacenamiento */ }
 });

@@ -64,10 +64,40 @@ export interface Enlace {
   desconectado?: boolean;   // arranca caído (cable suelto); "Subir enlace" en vivo no lo cambia
 }
 
+// PDU simple del escenario (como en Packet Tracer): un ping de origen a destino.
+export interface PduSimple {
+  id: string;
+  origen: string;
+  destino: string;
+}
+
+export interface Nota {
+  id: string;
+  x: number;
+  y: number;
+  texto: string;
+}
+
 export interface Lab {
   version: 1;
   nodos: Nodo[];
   enlaces: Enlace[];
+  pdus?: PduSimple[];
+  notas?: Nota[];
+}
+
+export interface ResultadoPdu {
+  estado: 'en_curso' | 'exito' | 'fallido' | 'error';
+  ip?: string;
+  hora: string;          // hh:mm:ss local
+  salida: string;
+}
+
+export interface LuzExtremo {
+  enlace: string;
+  extremo: 'a' | 'b';
+  arriba: boolean;
+  operstate: string;
 }
 
 export type EstadoRed = 'diseño' | 'iniciando' | 'activa' | 'deteniendo' | 'error';

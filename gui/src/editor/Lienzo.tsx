@@ -1,21 +1,30 @@
-import { useCallback, useEffect, useMemo, type DragEvent } from 'react';
+import { useCallback, useEffect, useMemo, type DragEvent, type MouseEvent } from 'react';
 import {
   Background, ConnectionMode, Controls, ReactFlow, SelectionMode, useNodesInitialized, useReactFlow,
-  type Connection, type EdgeChange, type NodeChange,
+  type Connection, type EdgeChange, type Node, type NodeChange,
 } from '@xyflow/react';
 import type { TipoNodo } from '../api/tipos';
 import { useLab } from '../estado/labStore';
+import { motivoNoExtremo } from '../estado/escenario';
+import { usePanel } from '../estado/panelStore';
+import { dispararPdu } from './acciones';
+import { NotaLienzo, type NotaFlujo } from './NotaLienzo';
 import { aplicarCambios, soltarEnlacesDe, type CambioSeleccion } from '../estado/seleccion';
 import { useSimulacion } from '../estado/simulacionStore';
 import { AristaEnlace, type AristaFlujo } from './AristaEnlace';
 import { NodoRed, type NodoFlujo } from './NodoRed';
+import { ListaPdu } from './ListaPdu';
+import { Lupa } from './Lupa';
 import { confirmarYBorrar } from './PanelPropiedades';
 
-const tiposNodo = { red: NodoRed };
+const tiposNodo = { red: NodoRed, nota: NotaLienzo };
 const tiposArista = { enlace: AristaEnlace };
 
 export function Lienzo() {
-  const { nodos, enlaces, marcados, enlacesCaidos, estadoRed, moverNodo, seleccionar, marcar, conectar, agregarNodo } = useLab();
+  const { nodos, enlaces, notas, marcados, enlacesCaidos, estadoRed, moverNodo, moverNota, seleccionar, marcar, conectar, agregarNodo,
+    agregarNota, agregarPdu, avisar } = useLab();
+  const { herramienta, pduOrigen, setPduOrigen, setHerramienta, setLupa } = usePanel();
+  const seleccionando = herramienta === 'seleccionar';
   const paso = useSimulacion((s) => (s.activo && s.cursor >= 0 ? s.pasos[s.cursor] : null));
   const t = useSimulacion((s) => s.t);
   const { screenToFlowPosition, fitView } = useReactFlow();
@@ -26,11 +35,16 @@ export function Lienzo() {
   const receptores = useMemo(
     () => new Set(paso && t >= 1 ? paso.obs.map((o) => o.nodo) : []), [paso, t >= 1]); // eslint-disable-line
 
-  const nodes: NodoFlujo[] = useMemo(() => nodos.map((n) => ({
-    id: n.id, type: 'red', position: { x: n.x, y: n.y },
-    selected: marcados.nodos.includes(n.id),
-    data: { nodo: n, conectable: diseno, recibe: receptores.has(n.id) },
-  })), [nodos, marcados, diseno, receptores]);
+  const nodes: (NodoFlujo | NotaFlujo)[] = useMemo(() => [
+    ...nodos.map((n): NodoFlujo => ({
+      id: n.id, type: 'red', position: { x: n.x, y: n.y },
+      selected: marcados.nodos.includes(n.id),
+      data: { nodo: n, conectable: diseno && seleccionando, recibe: receptores.has(n.id), origenPdu: pduOrigen === n.id },
+    })),
+    ...notas.map((n): NotaFlujo => ({
+      id: n.id, type: 'nota', position: { x: n.x, y: n.y }, selected: marcados.nodos.includes(n.id), data: { nota: n },
+    })),
+  ], [nodos, notas, marcados, diseno, receptores, pduOrigen, seleccionando]);
 
   const edges: AristaFlujo[] = useMemo(() => enlaces.map((e) => ({
     id: e.id, type: 'enlace', source: e.a.nodo, target: e.b.nodo, sourceHandle: 's', targetHandle: 't',
@@ -41,10 +55,13 @@ export function Lienzo() {
 
   // Selección controlada: React Flow emite cambios "select" al hacer clic, Shift/Ctrl+clic o al
   // arrastrar el rectángulo; se aplican sobre los marcados del store.
-  const alCambiarNodos = useCallback((cambios: NodeChange<NodoFlujo>[]) => {
+  const alCambiarNodos = useCallback((cambios: NodeChange<NodoFlujo | NotaFlujo>[]) => {
     const sel: CambioSeleccion[] = [];
+    const esNota = new Set(useLab.getState().notas.map((n) => n.id));
     for (const c of cambios) {
-      if (c.type === 'position' && c.position) moverNodo(c.id, Math.round(c.position.x), Math.round(c.position.y));
+      if (c.type === 'position' && c.position) {
+        (esNota.has(c.id) ? moverNota : moverNodo)(c.id, Math.round(c.position.x), Math.round(c.position.y));
+      }
       if (c.type === 'select') sel.push(c);
     }
     if (sel.length) {
@@ -54,7 +71,7 @@ export function Lienzo() {
       const quitados = sel.filter((c) => !c.selected).map((c) => c.id);
       marcar(soltarEnlacesDe(aplicarCambios(m, 'nodos', sel), quitados, todos));
     }
-  }, [moverNodo, marcar]);
+  }, [moverNodo, moverNota, marcar]);
 
   const alCambiarAristas = useCallback((cambios: EdgeChange<AristaFlujo>[]) => {
     const sel = cambios.filter((c): c is CambioSeleccion & EdgeChange<AristaFlujo> => c.type === 'select');
@@ -86,6 +103,44 @@ export function Lienzo() {
     return () => window.removeEventListener('keydown', tecla);
   }, []);
 
+  // Herramientas: PDU simple (clic en origen y en destino), lupa (clic en un equipo) y nota (clic en el fondo).
+  const alClicNodo = (_: MouseEvent, n: Node) => {
+    if (n.type !== 'red') return;
+    const lab = useLab.getState();
+    const nodo = lab.nodos.find((x) => x.id === n.id);
+    if (herramienta === 'pdu') {
+      const motivo = motivoNoExtremo(nodo);
+      if (motivo) { avisar(motivo); return; }
+      if (!pduOrigen) { setPduOrigen(n.id); return; }
+      if (pduOrigen === n.id) { setPduOrigen(null); return; }
+      const pdu = agregarPdu(pduOrigen, n.id);
+      setPduOrigen(null);
+      if (lab.estadoRed === 'activa') dispararPdu(pdu);
+      else avisar(`PDU agregado al escenario. Se dispara con la red iniciada.`, 'info');
+    } else if (herramienta === 'lupa') {
+      if (lab.estadoRed !== 'activa') { avisar('Iniciá la red para inspeccionar las tablas de los equipos.'); return; }
+      setLupa(n.id);
+    }
+  };
+
+  const alClicFondo = (e: MouseEvent) => {
+    if (herramienta === 'nota') {
+      const p = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+      agregarNota(Math.round(p.x), Math.round(p.y));
+      setHerramienta('seleccionar');
+      return;
+    }
+    if (herramienta === 'pdu') setPduOrigen(null);
+    seleccionar(null);
+  };
+
+  // Esc vuelve a la herramienta de selección (como en Packet Tracer).
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') setHerramienta('seleccionar'); };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [setHerramienta]);
+
   const alSoltar = (e: DragEvent) => {
     e.preventDefault();
     const tipo = e.dataTransfer.getData('application/minired-nodo') as TipoNodo;
@@ -95,7 +150,7 @@ export function Lienzo() {
   };
 
   return (
-    <div className="lienzo" onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }} onDrop={alSoltar}>
+    <div className={`lienzo herramienta-${herramienta}`} onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }} onDrop={alSoltar}>
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -104,11 +159,14 @@ export function Lienzo() {
         onNodesChange={alCambiarNodos}
         onEdgesChange={alCambiarAristas}
         onConnect={alConectar}
-        onPaneClick={() => seleccionar(null)}
+        onPaneClick={alClicFondo}
+        onNodeClick={alClicNodo}
+        elementsSelectable={seleccionando}
+        nodesDraggable={seleccionando}
         onPaneContextMenu={(e) => e.preventDefault()}
         // Como en Packet Tracer: arrastrar en el fondo dibuja un rectángulo de selección.
         // La vista se mueve con el botón del medio o el derecho, o con la barra espaciadora.
-        selectionOnDrag
+        selectionOnDrag={seleccionando}
         selectionMode={SelectionMode.Partial}
         panOnDrag={[1, 2]}
         panActivationKeyCode="Space"
@@ -127,6 +185,15 @@ export function Lienzo() {
         <Background gap={24} />
         <Controls showInteractive={false} />
       </ReactFlow>
+      {herramienta === 'pdu' && (
+        <div className="aviso-herramienta">
+          {pduOrigen ? 'PDU simple: ahora hacé clic en el equipo de DESTINO.' : 'PDU simple: hacé clic en el equipo de ORIGEN.'} Esc para salir.
+        </div>
+      )}
+      {herramienta === 'lupa' && <div className="aviso-herramienta">Lupa: hacé clic en un equipo para ver sus tablas. Esc para salir.</div>}
+      {herramienta === 'nota' && <div className="aviso-herramienta">Nota: hacé clic en el lugar del lienzo donde va la nota.</div>}
+      <ListaPdu />
+      <Lupa />
     </div>
   );
 }

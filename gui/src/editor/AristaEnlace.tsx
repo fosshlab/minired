@@ -4,6 +4,8 @@ import type { Nodo } from '../api/tipos';
 import { interfazDe, useLab, nombreIntf } from '../estado/labStore';
 import { useSimulacion } from '../estado/simulacionStore';
 import { colorProtocolo, etiquetaProtocolo } from '../simulacion/reproductor';
+import { colorLuz } from '../estado/escenario';
+import { usePanel } from '../estado/panelStore';
 import { etiquetaSimple, nombresDe } from '../simulacion/simple';
 
 export type AristaFlujo = Edge<{ enlace: Enlace; caido?: boolean }, 'enlace'>;
@@ -46,6 +48,8 @@ export function AristaEnlace({ id, source, target, data, selected }: EdgeProps<A
   const elegir = useSimulacion((s) => s.elegir);
   const vista = useSimulacion((s) => s.vista);
   const enlacesLab = useLab((s) => s.enlaces);
+  const estadoRed = useLab((s) => s.estadoRed);
+  const luces = usePanel((s) => s.luces);
   if (!ns || !nt || !data) return null;
 
   const ca = centro(ns);
@@ -59,19 +63,24 @@ export function AristaEnlace({ id, source, target, data, selected }: EdgeProps<A
   const na = nodos.find((n) => n.id === enlace.a.nodo);
   const nb = nodos.find((n) => n.id === enlace.b.nodo);
   const activo = enPaso.length > 0;
+  // Luces de los puertos, como los triángulos de Packet Tracer: el estado REAL de cada extremo.
+  const luzA = colorLuz(estadoRed, luces[nombreIntf(na, enlace.a.puerto)]?.arriba, !!data.caido, !!enlace.desconectado);
+  const luzB = colorLuz(estadoRed, luces[nombreIntf(nb, enlace.b.puerto)]?.arriba, !!data.caido, !!enlace.desconectado);
+  const caida = data.caido || luzA === 'roja' || luzB === 'roja';
+  const luz = (color: typeof luzA, x: number, y: number, extremo: string) => color && (
+    <circle cx={x} cy={y} r="5" data-extremo={extremo}
+      className={`luz luz-${color}${color === 'roja' ? ' puerto-caido' : ''}`}>
+      <title>{color === 'verde' ? 'Puerto arriba' : color === 'ambar' ? 'Puerto iniciando' : 'Puerto caído'}</title>
+    </circle>
+  );
 
   return (
-    <g className={`arista${selected ? ' seleccionada' : ''}${activo ? ' activa' : ''}${data.caido ? ' caida' : ''}`}>
+    <g className={`arista${selected ? ' seleccionada' : ''}${activo ? ' activa' : ''}${caida ? ' caida' : ''}`}>
       <path d={`M${pa.x},${pa.y} L${pb.x},${pb.y}`} className="arista-zona" />
       <path id={`arista-${id}`} d={`M${pa.x},${pa.y} L${pb.x},${pb.y}`} className="arista-linea" />
-      {data.caido && (
-        // Como el puerto apagado de Packet Tracer: una marca roja en cada extremo.
-        <>
-          <circle cx={pa.x + ux * 9} cy={pa.y + uy * 9} r="5" className="puerto-caido" />
-          <circle cx={pb.x - ux * 9} cy={pb.y - uy * 9} r="5" className="puerto-caido" />
-          <title>{data.enlace.desconectado ? 'Cable desconectado (arranca caído)' : 'Enlace caído'}</title>
-        </>
-      )}
+      {caida && <title>{data.enlace.desconectado && estadoRed !== 'activa' ? 'Cable desconectado (arranca caído)' : 'Enlace caído'}</title>}
+      {luz(luzA, pa.x + ux * 9, pa.y + uy * 9, 'a')}
+      {luz(luzB, pb.x - ux * 9, pb.y - uy * 9, 'b')}
       {largo > 90 && (
         <>
           <text x={pa.x + ux * 26} y={pa.y + uy * 26 - 6} className="arista-puerto" textAnchor="middle">

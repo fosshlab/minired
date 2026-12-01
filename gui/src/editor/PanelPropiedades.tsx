@@ -5,6 +5,7 @@ import { interfazDe, nombreIntf, useLab } from '../estado/labStore';
 import { enlacesAfectados, textoConfirmacion } from '../estado/seleccion';
 import { usePanel } from '../estado/panelStore';
 import { NOMBRE_TIPO } from './iconos';
+import { BotonesEscritorio } from './Escritorio';
 
 export function PanelPropiedades() {
   const { seleccion, marcados, nodos, enlaces, estadoRed } = useLab();
@@ -25,7 +26,7 @@ export function PanelPropiedades() {
     return <PanelEnlace id={e.id} />;
   }
   const nodo = nodos.find((n) => n.id === seleccion.id);
-  if (!nodo) return null;
+  if (!nodo) return <PanelNota key={seleccion.id} id={seleccion.id} />;
   // key: cada nodo con su propio estado (salidas de ping, diagnóstico, textos en edición).
   return estadoRed === 'diseño' || estadoRed === 'error'
     ? <EditarNodo key={nodo.id} nodo={nodo} /> : <NodoActivo key={nodo.id} nodo={nodo} />;
@@ -338,7 +339,9 @@ function NodoActivo({ nodo }: { nodo: Nodo }) {
         <p className="tenue">El switch vive en el espacio de red del sistema: no tiene terminal propia.</p>
       ) : (
         <>
-          <button className="primario" onClick={() => abrirTerminal(nodo.id)}>Abrir terminal de {nodo.nombre}</button>
+          {nodo.tipo === 'pc' || nodo.tipo === 'servidor'
+            ? <BotonesEscritorio nodo={nodo} />
+            : <button className="primario" onClick={() => abrirTerminal(nodo.id)}>Abrir terminal de {nodo.nombre}</button>}
           {nodo.frr && <p className="tenue">En la terminal, <code>vtysh</code> abre la consola de FRR (<code>show ip route</code>, <code>conf t</code>…).</p>}
           {nodo.dhcp && (
             <button disabled={ocupado} onClick={() => accion(() => api.post(`/api/nodos/${nodo.id}/dhcp`))}
@@ -451,6 +454,23 @@ function PanelEnlace({ id }: { id: string }) {
           {estadoRed !== 'iniciando' && estadoRed !== 'deteniendo' && <button className="peligro" onClick={borrarSeleccion}>Eliminar enlace</button>}
         </>
       )}
+    </div>
+  );
+}
+
+function PanelNota({ id }: { id: string }) {
+  const nota = useLab((s) => s.notas.find((n) => n.id === id));
+  const { editarNota, borrarSeleccion } = useLab();
+  if (!nota) return null;
+  return (
+    <div className="propiedades">
+      <h3>Nota</h3>
+      <label>Texto
+        <textarea aria-label="Texto de la nota" rows={5} maxLength={500} value={nota.texto}
+          onChange={(e) => editarNota(id, e.target.value)} placeholder="Consigna, aclaración, recordatorio…" />
+      </label>
+      <p className="tenue">{nota.texto.length}/500. Se guarda con el laboratorio.</p>
+      <button className="peligro" onClick={borrarSeleccion}>Eliminar nota</button>
     </div>
   );
 }

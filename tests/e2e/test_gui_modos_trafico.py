@@ -90,8 +90,8 @@ def simulacion(pag):
     boton = pag.locator('header button', has_text='Simulación')
     boton.click()
     expect(boton).to_contain_text('capturando', timeout=15000)
-    if pag.get_by_role('radio', name='Simple').get_attribute('aria-checked') != 'true':
-        pag.get_by_role('radio', name='Simple').click()
+    if pag.get_by_role('radio', name='Simple', exact=True).get_attribute('aria-checked') != 'true':
+        pag.get_by_role('radio', name='Simple', exact=True).click()
 
 
 def fila(pag, etiqueta, dispositivo):
@@ -114,7 +114,7 @@ def ver_osi(pag, fila_, *esperados, captura=None):
 
 
 def avanzado_con_filtro(pag, filtro, esperado, captura=None):
-    pag.get_by_role('radio', name='Avanzado').click()
+    pag.get_by_role('radio', name='Avanzado', exact=True).click()
     expect(pag.locator('.lista-eventos thead')).to_contain_text('Protocolo')
     pag.get_by_label('Filtro estilo Wireshark').fill(filtro)
     filas = pag.locator('.lista-eventos tbody tr')
@@ -125,7 +125,7 @@ def avanzado_con_filtro(pag, filtro, esperado, captura=None):
     if CAPTURAS and captura:
         pag.screenshot(path=os.path.join(CAPTURAS, captura))
     pag.get_by_label('Filtro estilo Wireshark').fill('')
-    pag.get_by_role('radio', name='Simple').click()
+    pag.get_by_role('radio', name='Simple', exact=True).click()
 
 
 def test_3pc_arp_inundado_y_eco(pagina, tmp_path):
@@ -211,7 +211,7 @@ def test_nat_y_acl(pagina, tmp_path):
     # Del modo simple al avanzado sin perder el paquete elegido: capas completas de tshark.
     panel.get_by_role('button', name=re.compile('Ver capas completas')).click()
     expect(pag.locator('.panel-capas')).to_contain_text('Internet Protocol Version 4', timeout=10000)
-    pag.get_by_role('radio', name='Simple').click()
+    pag.get_by_role('radio', name='Simple', exact=True).click()
     detener(pag)
 
 

@@ -14,6 +14,8 @@ import { ListaEventos } from './simulacion/ListaEventos';
 import { PanelCapas } from './simulacion/PanelCapas';
 import { PanelOsi } from './simulacion/PanelOsi';
 import { TerminalNodo } from './terminal/TerminalNodo';
+import { VentanaEscritorio } from './editor/Escritorio';
+import type { LuzExtremo } from './api/tipos';
 
 function procesarEvento(e: Evento) {
   const lab = useLab.getState();
@@ -22,7 +24,7 @@ function procesarEvento(e: Evento) {
     const antes = lab.estadoRed;
     useLab.setState({ estadoRed: e.estado, errorRed: e.error, captura: e.captura,
       enlacesCaidos: e.estado === 'activa' ? e.enlaces_caidos ?? [] : [] });
-    if (e.estado !== 'activa' && antes === 'activa') usePanel.getState().cerrarTodas();
+    if (e.estado !== 'activa' && antes === 'activa') { usePanel.getState().cerrarTodas(); usePanel.getState().limpiarCorrida(); }
     if (e.estado === 'diseño' || e.estado === 'error') { sim.setActivo(false); sim.elegir(null); }
     else if (e.captura?.activa) sim.setActivo(true);
   } else if (e.tipo === 'observaciones') {
@@ -51,6 +53,17 @@ export function App() {
   useBucleAnimacion();
 
   useEffect(() => conectarEventos(procesarEvento, (c) => useLab.setState({ conectado: c })), []);
+
+  // Luces de los puertos: estado real de cada interfaz, cada 2 s mientras la red está activa.
+  useEffect(() => {
+    if (estadoRed !== 'activa') return;
+    let vigente = true;
+    const leer = () => api.get<Record<string, LuzExtremo>>('/api/enlaces/estado')
+      .then((l) => vigente && usePanel.getState().setLuces(l)).catch(() => {});
+    leer();
+    const id = setInterval(leer, 2000);
+    return () => { vigente = false; clearInterval(id); };
+  }, [estadoRed]);
 
   const manejar = async (fn: () => Promise<unknown>) => {
     try {
@@ -165,6 +178,7 @@ export function App() {
           {terminales.map((t) => <TerminalNodo key={t} nodo={t} visible={pestana === t} />)}
         </div>
       </section>
+      <VentanaEscritorio />
     </div>
   );
 }

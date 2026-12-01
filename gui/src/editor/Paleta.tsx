@@ -1,6 +1,15 @@
 import type { TipoNodo } from '../api/tipos';
 import { useLab } from '../estado/labStore';
 import { Icono, NOMBRE_TIPO } from './iconos';
+import { usePanel } from '../estado/panelStore';
+import type { Herramienta } from '../estado/escenario';
+
+const HERRAMIENTAS: { id: Herramienta; icono: string; nombre: string; ayuda: string }[] = [
+  { id: 'seleccionar', icono: '↖', nombre: 'Seleccionar', ayuda: 'Elegir, mover y conectar (Esc)' },
+  { id: 'pdu', icono: '✉', nombre: 'PDU simple', ayuda: 'Clic en el origen y en el destino: envía un ping y lo agrega al escenario' },
+  { id: 'lupa', icono: '🔍', nombre: 'Lupa', ayuda: 'Clic en un equipo: tablas ARP, MAC y de rutas (con la red iniciada)' },
+  { id: 'nota', icono: '📝', nombre: 'Nota', ayuda: 'Clic en el lienzo: agrega una nota de texto' },
+];
 
 const TIPOS: TipoNodo[] = ['pc', 'switch', 'router', 'servidor'];
 
@@ -8,9 +17,19 @@ export function Paleta() {
   const estado = useLab((s) => s.estadoRed);
   const agregarNodo = useLab((s) => s.agregarNodo);
   const nodos = useLab((s) => s.nodos);
+  const { herramienta, setHerramienta } = usePanel();
   const diseno = estado === 'diseño' || estado === 'error';
   return (
     <aside className="paleta" aria-label="Equipos">
+      <div className="paleta-titulo">Herramientas</div>
+      <div className="herramientas" role="radiogroup" aria-label="Herramientas">
+        {HERRAMIENTAS.map((h) => (
+          <button key={h.id} role="radio" aria-checked={herramienta === h.id} aria-label={h.nombre} title={`${h.nombre}: ${h.ayuda}`}
+            className={`herramienta${herramienta === h.id ? ' activa' : ''}`} onClick={() => setHerramienta(h.id)}>
+            <span aria-hidden="true">{h.icono}</span>
+          </button>
+        ))}
+      </div>
       <div className="paleta-titulo">Equipos</div>
       {TIPOS.map((tipo) => (
         <button key={tipo} className="paleta-item" draggable={diseno} disabled={!diseno}
