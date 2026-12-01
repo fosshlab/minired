@@ -139,10 +139,28 @@ class Enlace(Estricto):
     desconectado: bool = False
 
 
+class PduSimple(Estricto):
+    """PDU simple del escenario (como en Packet Tracer): un ping de origen a destino que se
+    puede volver a disparar. Se guarda con el laboratorio; el resultado es de cada corrida."""
+    id: str = Field(pattern=ID_RE)
+    origen: str = Field(pattern=ID_RE)
+    destino: str = Field(pattern=ID_RE)
+
+
+class Nota(Estricto):
+    """Nota de texto en el lienzo (consigna, aclaración)."""
+    id: str = Field(pattern=ID_RE)
+    x: float = 0.0
+    y: float = 0.0
+    texto: str = Field(default='', max_length=500)
+
+
 class Lab(Estricto):
     version: Literal[1] = 1
     nodos: list[Nodo] = Field(default_factory=list, max_length=MAX_NODOS)
     enlaces: list[Enlace] = Field(default_factory=list, max_length=MAX_ENLACES)
+    pdus: list[PduSimple] = Field(default_factory=list, max_length=32)
+    notas: list[Nota] = Field(default_factory=list, max_length=32)
 
     @model_validator(mode='after')
     def _coherente(self):
@@ -191,6 +209,7 @@ def errores_lab(lab):
         nombres.add(nodo.nombre)
         errores.extend(_errores_nodo(nodo))
 
+    errores.extend(_errores_escenario(lab, por_id))
     ids_enlace = set()
     usados = set()
     # Unión-búsqueda sobre los enlaces switch-switch: sin STP, un ciclo es una tormenta.
@@ -227,6 +246,29 @@ def errores_lab(lab):
                 errores.append('el enlace %s forma un bucle entre switches (no hay STP en esta versión)'
                                % enlace.id)
             padre[ra] = rb
+    return errores
+
+
+def _errores_escenario(lab, por_id):
+    errores = []
+    ids = set()
+    for pdu in lab.pdus:
+        if pdu.id in ids:
+            errores.append('id de PDU repetido: %s' % pdu.id)
+        ids.add(pdu.id)
+        for extremo in (pdu.origen, pdu.destino):
+            nodo = por_id.get(extremo)
+            if nodo is None:
+                errores.append('el PDU %s usa un equipo inexistente: %s' % (pdu.id, extremo))
+            elif nodo.tipo == TipoNodo.switch:
+                errores.append('el PDU %s usa el switch %s: un switch no tiene IP para hacer ping'
+                               % (pdu.id, nodo.nombre))
+        if pdu.origen == pdu.destino:
+            errores.append('el PDU %s va de un equipo a sí mismo' % pdu.id)
+    for nota in lab.notas:
+        if nota.id in ids or nota.id in por_id:
+            errores.append('id de nota repetido: %s' % nota.id)
+        ids.add(nota.id)
     return errores
 
 

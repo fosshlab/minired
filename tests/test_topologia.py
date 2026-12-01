@@ -165,3 +165,26 @@ def router(id_, nombre, interfaces, **extra):
 ])
 def test_errores_etapa3(nodos, esperado):
     assert esperado in _errores(nodos)
+
+
+# --- escenario de PDU y notas -------------------------------------------------
+
+def test_pdus_y_notas_se_validan():
+    base = lab_3pc().model_dump(mode='json')
+    base['pdus'] = [{'id': 'u1', 'origen': 'pc1', 'destino': 'pc2'}]
+    base['notas'] = [{'id': 'nota1', 'x': 10, 'y': 20, 'texto': 'Hacé ping de pc1 a pc2'}]
+    lab_ = Lab.model_validate(base)
+    assert lab_.pdus[0].destino == 'pc2' and lab_.notas[0].texto.startswith('Hacé')
+    for pdu, esperado in [({'id': 'u2', 'origen': 'pc1', 'destino': 'sw'}, 'un switch no tiene IP'),
+                          ({'id': 'u2', 'origen': 'pc1', 'destino': 'zz'}, 'equipo inexistente'),
+                          ({'id': 'u2', 'origen': 'pc1', 'destino': 'pc1'}, 'a sí mismo'),
+                          ({'id': 'u1', 'origen': 'pc2', 'destino': 'pc3'}, 'id de PDU repetido')]:
+        malo = dict(base, pdus=base['pdus'] + [pdu])
+        with pytest.raises(ValidationError) as e:
+            Lab.model_validate(malo)
+        assert esperado in str(e.value)
+    with pytest.raises(ValidationError) as e:
+        Lab.model_validate(dict(base, notas=[{'id': 'pc1', 'texto': 'x'}]))
+    assert 'id de nota repetido' in str(e.value)
+    with pytest.raises(ValidationError):
+        Lab.model_validate(dict(base, notas=[{'id': 'n9', 'texto': 'x' * 501}]))

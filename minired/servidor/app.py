@@ -5,11 +5,12 @@ import contextlib
 import io
 import json
 import os
-from ipaddress import IPv4Address
+from ipaddress import IPv4Address, IPv4Interface
+from typing import Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 from ..captura.disector import ErrorDisector
 from ..modelo.topologia import ID_RE, Lab
@@ -66,6 +67,48 @@ def _lugar(loc, datos):
 class PedidoPing(BaseModel):
     destino: IPv4Address
     cantidad: int = Field(default=1, ge=1, le=5)
+
+
+class PedidoPdu(BaseModel):
+    origen: str = Field(pattern=ID_RE)
+    destino: str = Field(pattern=ID_RE)
+
+
+class PedidoIpconfig(BaseModel):
+    """Escritorio → Configuración IP: estática o DHCP, aplicada en vivo."""
+    modo: Literal['estatica', 'dhcp']
+    ip: Optional[IPv4Interface] = None
+    gateway: Optional[IPv4Address] = None
+    dns: Optional[IPv4Address] = None
+
+    @field_validator('ip', mode='before')
+    @classmethod
+    def _con_prefijo(cls, v):
+        if isinstance(v, str) and v and '/' not in v:
+            raise ValueError('falta el prefijo de red, por ejemplo 10.0.0.1/24')
+        return v or None
+
+    @model_validator(mode='after')
+    def _coherente(self):
+        if self.modo == 'estatica':
+            if self.ip is None:
+                raise ValueError('con IP estática hace falta la dirección IP')
+            red = self.ip.network
+            if red.prefixlen < 31 and self.ip.ip in (red.network_address, red.broadcast_address):
+                raise ValueError('%s es la dirección de red o de broadcast de %s' % (self.ip.ip, red))
+            if self.gateway is not None and self.gateway not in red:
+                raise ValueError('el gateway %s no está en la red %s' % (self.gateway, red))
+            if self.gateway == self.ip.ip:
+                raise ValueError('el gateway no puede ser la propia IP')
+        return self
+
+
+# http://host[:puerto][/ruta]: solo HTTP, sin usuario ni contraseña; host con letras, números, '.' y '-'.
+URL_RE = r"^http://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?(/[A-Za-z0-9._~%!$&'()*+,;=:@/?-]*)?$"
+
+
+class PedidoNavegar(BaseModel):
+    url: str = Field(pattern=URL_RE, max_length=2000)
 
 
 class PedidoEnlace(BaseModel):
@@ -173,6 +216,43 @@ def crear_app(controlador, config):
         if controlador.lab.nodo(nodo_id) is None:
             raise HTTPException(404, 'nodo inexistente')
         return await controlador.diagnostico(nodo_id)
+
+    # --- funciones estilo Packet Tracer ------------------------------------
+
+    @app.post('/api/pdus/disparar')
+    async def disparar_pdu(pedido: PedidoPdu):
+        for nodo_id in (pedido.origen, pedido.destino):
+            if controlador.lab.nodo(nodo_id) is None:
+                raise HTTPException(404, 'equipo inexistente: %s' % nodo_id)
+        return await controlador.disparar_pdu(pedido.origen, pedido.destino)
+
+    @app.get('/api/enlaces/estado')
+    async def estado_enlaces():
+        return await controlador.estado_enlaces()
+
+    @app.get('/api/nodos/{nodo_id}/ipconfig')
+    async def ver_ipconfig(nodo_id: str = ID()):
+        if controlador.lab.nodo(nodo_id) is None:
+            raise HTTPException(404, 'nodo inexistente')
+        return await controlador.ipconfig(nodo_id)
+
+    @app.post('/api/nodos/{nodo_id}/ipconfig')
+    async def aplicar_ipconfig(pedido: PedidoIpconfig, nodo_id: str = ID()):
+        if controlador.lab.nodo(nodo_id) is None:
+            raise HTTPException(404, 'nodo inexistente')
+        return await controlador.aplicar_ipconfig(nodo_id, pedido.modo, pedido.ip, pedido.gateway, pedido.dns)
+
+    @app.post('/api/nodos/{nodo_id}/navegar')
+    async def navegar(pedido: PedidoNavegar, nodo_id: str = ID()):
+        if controlador.lab.nodo(nodo_id) is None:
+            raise HTTPException(404, 'nodo inexistente')
+        return await controlador.navegar(nodo_id, pedido.url)
+
+    @app.get('/api/nodos/{nodo_id}/tablas')
+    async def tablas(nodo_id: str = ID()):
+        if controlador.lab.nodo(nodo_id) is None:
+            raise HTTPException(404, 'nodo inexistente')
+        return await controlador.tablas(nodo_id)
 
     @app.post('/api/enlaces/{enlace_id}/estado')
     async def estado_enlace(pedido: PedidoEnlace, enlace_id: str = ID()):

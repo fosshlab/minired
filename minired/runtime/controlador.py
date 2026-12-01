@@ -197,6 +197,51 @@ class Controlador:
             raise Conflicto('solo PC y routers hacen ping')
         return await self.worker.run(lambda: self.red.ping(nodo_id, destino, cantidad))
 
+    # --- funciones estilo Packet Tracer ---------------------------------------
+
+    def _exigir_host(self, nodo_id, que):
+        nodo = self.lab.nodo(nodo_id)
+        if nodo is None or nodo.tipo.value not in ('pc', 'servidor'):
+            raise Conflicto('%s es solo para PC y servidores' % que)
+
+    async def disparar_pdu(self, origen, destino):
+        """PDU simple: un ping de origen a destino, resolviendo la IP del destino (también la de DHCP)."""
+        self._exigir_activa()
+        for nodo_id in (origen, destino):
+            if self.lab.nodo(nodo_id).tipo.value == 'switch':
+                raise Conflicto('un switch no tiene IP: elegí una PC, un servidor o un router')
+        ip = await asyncio.to_thread(self.red.ip_de, destino)
+        if ip is None:
+            raise Conflicto('%s todavía no tiene IP' % self.lab.nodo(destino).nombre)
+        r = await self.worker.run(lambda: self.red.ping(origen, ip, 1))
+        return {**r, 'ip': ip, 'exito': r['codigo'] == 0}
+
+    async def estado_enlaces(self):
+        """Luces de los puertos. Lectura sola: no pasa por la cola del worker (se consulta seguido)."""
+        if self.estado != ACTIVA:
+            return {}
+        return await asyncio.to_thread(self.red.estado_enlaces)
+
+    async def ipconfig(self, nodo_id):
+        self._exigir_activa()
+        self._exigir_host(nodo_id, 'la configuración IP')
+        r = await asyncio.to_thread(self.red.ipconfig, nodo_id)
+        return {**r, 'dhcp_en_diseno': bool(self.lab.nodo(nodo_id).dhcp)}
+
+    async def aplicar_ipconfig(self, nodo_id, modo, ip, gateway, dns):
+        self._exigir_activa()
+        self._exigir_host(nodo_id, 'la configuración IP')
+        return await self.worker.run(lambda: self.red.aplicar_ipconfig(nodo_id, modo, ip, gateway, dns))
+
+    async def navegar(self, nodo_id, url):
+        self._exigir_activa()
+        self._exigir_host(nodo_id, 'el navegador web')
+        return await asyncio.to_thread(self.red.navegar, nodo_id, url)
+
+    async def tablas(self, nodo_id):
+        self._exigir_activa()
+        return await asyncio.to_thread(self.red.tablas, nodo_id)
+
     async def dhcp(self, nodo_id):
         self._exigir_activa()
         nodo = self.lab.nodo(nodo_id)

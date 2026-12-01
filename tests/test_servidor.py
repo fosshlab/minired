@@ -1,3 +1,4 @@
+import json
 import os
 import time
 
@@ -201,3 +202,48 @@ def test_bajar_y_subir_enlace(cliente):
     assert cliente.get('/api/estado', headers=AUTH).json()['enlaces_caidos'] == []
     cliente.post('/api/enlaces/e2/estado', json={'arriba': False}, headers=AUTH)
     assert cliente.post('/api/red/detener', headers=AUTH).json()['enlaces_caidos'] == []
+
+
+# --- funciones estilo Packet Tracer (validación y rutas, sin root) -------------
+
+def test_pdu_simple_ipconfig_navegador_y_tablas(cliente):
+    lab = lab_json()
+    lab['pdus'] = [{'id': 'u1', 'origen': 'pc1', 'destino': 'pc2'}]
+    lab['notas'] = [{'id': 'nota1', 'x': 0, 'y': 0, 'texto': 'consigna'}]
+    assert cliente.put('/api/lab', json=lab, headers=AUTH).status_code == 200
+    assert cliente.get('/api/lab', headers=AUTH).json()['pdus'][0]['destino'] == 'pc2'
+    assert cliente.get('/api/enlaces/estado', headers=AUTH).json() == {}         # red detenida
+    assert cliente.post('/api/pdus/disparar', json={'origen': 'pc1', 'destino': 'pc2'}, headers=AUTH).status_code == 409
+    assert cliente.post('/api/red/iniciar', headers=AUTH).status_code == 200
+
+    r = cliente.post('/api/pdus/disparar', json={'origen': 'pc1', 'destino': 'pc2'}, headers=AUTH)
+    assert r.status_code == 200 and r.json()['ip'] == '10.0.0.2' and r.json()['exito'] is True
+    r = cliente.post('/api/pdus/disparar', json={'origen': 'pc1', 'destino': 'sw'}, headers=AUTH)
+    assert r.status_code == 409 and 'switch' in r.json()['detalle']
+    assert cliente.post('/api/pdus/disparar', json={'origen': 'pc1', 'destino': 'zz'}, headers=AUTH).status_code == 404
+    assert cliente.post('/api/pdus/disparar', json={'origen': 'pc1;x', 'destino': 'pc2'}, headers=AUTH).status_code == 422
+
+    luces = cliente.get('/api/enlaces/estado', headers=AUTH).json()
+    assert luces['xs1-eth2'] == {'enlace': 'e2', 'extremo': 'b', 'arriba': True, 'operstate': 'UP'}
+
+    url = '/api/nodos/pc2/ipconfig'
+    assert cliente.get(url, headers=AUTH).json()['dhcp_en_diseno'] is False
+    assert cliente.post(url, json={'modo': 'estatica', 'ip': '10.0.0.9/24', 'gateway': '10.0.0.254',
+                                   'dns': '10.0.0.53'}, headers=AUTH).status_code == 200
+    for malo, texto in [({'modo': 'estatica'}, 'hace falta la dirección IP'),
+                        ({'modo': 'estatica', 'ip': '10.0.0.9'}, 'falta el prefijo'),
+                        ({'modo': 'estatica', 'ip': '10.0.0.9/24', 'gateway': '10.9.9.1'}, 'no está en la red'),
+                        ({'modo': 'estatica', 'ip': '10.0.0.0/24'}, 'dirección de red'),
+                        ({'modo': 'magia'}, '')]:
+        r = cliente.post(url, json=malo, headers=AUTH)
+        assert r.status_code == 422 and texto in json.dumps(r.json(), ensure_ascii=False), (malo, r.json())
+    assert cliente.post('/api/nodos/sw/ipconfig', json={'modo': 'dhcp'}, headers=AUTH).status_code == 409
+
+    nav = '/api/nodos/pc1/navegar'
+    r = cliente.post(nav, json={'url': 'http://web.lab/index.html?x=1'}, headers=AUTH)
+    assert r.status_code == 200 and r.json()['http'] == 200
+    for url_mala in ('file:///etc/passwd', 'https://x', 'http://user:clave@x/', 'http://x/ y', 'http://$(id)/',
+                     'http://x/\n'):
+        assert cliente.post(nav, json={'url': url_mala}, headers=AUTH).status_code == 422, url_mala
+    assert cliente.get('/api/nodos/pc1/tablas', headers=AUTH).json() == {'arp': [], 'rutas': []}
+    assert cliente.post('/api/red/detener', headers=AUTH).status_code == 200

@@ -47,13 +47,25 @@ import subprocess  # noqa: E402
 import sys  # noqa: E402
 
 TCPDUMP_FALSO = r'''
-import os, sys, time, signal
+import os, struct, sys, time, signal
 signal.signal(signal.SIGTERM, lambda *a: (sys.stderr.write("%d packets captured\n0 packets dropped by kernel\n" % n), sys.exit(0)))
 n = 0
 sys.stderr.write("tcpdump: listening on %s\n" % sys.argv[2]); sys.stderr.flush()
 time.sleep(0.2)
-datos = open(sys.argv[1], "rb").read() if os.path.exists(sys.argv[1]) else b""
-os.write(1, datos)
+datos = bytearray(open(sys.argv[1], "rb").read() if os.path.exists(sys.argv[1]) else b"")
+# Corre los tiempos de la captura grabada al presente (argv[3], en ns): como en una captura real,
+# el correlador espera su margen antes de confirmar, aunque los archivos lleguen desparejos.
+desplazar = int(sys.argv[3]) if len(sys.argv) > 3 else 0
+if desplazar and len(datos) >= 24:
+    orden = "<" if datos[:4] in (b"\xd4\xc3\xb2\xa1", b"\x4d\x3c\xb2\xa1") else ">"
+    frac = 10**9 if datos[:4] in (b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d") else 10**6
+    i = 24
+    while i + 16 <= len(datos):
+        seg, f, incl, orig = struct.unpack(orden + "IIII", datos[i:i + 16])
+        ns = seg * 10**9 + f * (10**9 // frac) + desplazar
+        struct.pack_into(orden + "II", datos, i, ns // 10**9, (ns % 10**9) // (10**9 // frac))
+        i += 16 + incl
+os.write(1, bytes(datos))
 n = max(0, (len(datos) - 24) // 50)
 while True:
     time.sleep(1)
@@ -63,14 +75,21 @@ while True:
 class RedFalsa:
     """Imita RedMininet: los 'tcpdump' reproducen las capturas reales de tests/datos."""
 
-    def __init__(self, plan, directorio_pcap, desplazar_ns=0):
+    def __init__(self, plan, directorio_pcap, desplazar_ns=None):
         self.plan = plan
         self.directorio = directorio_pcap
         self.iniciada = False
         self.terminales = []
+        self.desplazar_ns = desplazar_ns
 
     def iniciar(self):
         self.iniciada = True
+        if self.desplazar_ns is None:
+            # La primera trama grabada pasa a ser "dentro de 0,6 s".
+            import time
+            primeras = [r.ts_ns for f in os.listdir(self.directorio) if f.endswith('.pcap')
+                        for r in list(leer_archivo(os.path.join(self.directorio, f)))[:1]]
+            self.desplazar_ns = time.time_ns() + 600_000_000 - min(primeras) if primeras else 0
 
     def detener(self):
         self.iniciada = False
@@ -78,7 +97,7 @@ class RedFalsa:
     def popen(self, nodo_id, argv, **kw):
         intf = argv[argv.index('-i') + 1]
         ruta = os.path.join(self.directorio, intf + '.pcap')
-        return subprocess.Popen([sys.executable, '-c', TCPDUMP_FALSO, ruta, intf], **kw)
+        return subprocess.Popen([sys.executable, '-c', TCPDUMP_FALSO, ruta, intf, str(self.desplazar_ns or 0)], **kw)
 
     def popen_terminal(self, nodo_id, esclavo):
         import fcntl
@@ -89,7 +108,30 @@ class RedFalsa:
                                 env={'PATH': '/usr/bin:/bin', 'PS1': 'falso$ ', 'TERM': 'dumb'})
 
     def ping(self, nodo_id, destino, cantidad):
+        self.pings = getattr(self, 'pings', []) + [(nodo_id, str(destino))]
         return {'codigo': 0, 'salida': 'ping %s' % destino}
+
+    def ip_de(self, nodo_id):
+        intf = self.plan.lab.nodo(nodo_id).interfaz(0)
+        return str(intf.ip.ip) if intf is not None and intf.ip is not None else None
+
+    def estado_enlaces(self):
+        return {ep.intf: {'enlace': ep.enlace, 'extremo': ep.extremo, 'arriba': True, 'operstate': 'UP'}
+                for ep in self.plan.por_intf.values()}
+
+    def ipconfig(self, nodo_id):
+        return {'intf': 'x-eth0', 'ip': '10.0.0.1/24', 'gateway': None, 'dns': None, 'mac': '02:00:00:00:02:00'}
+
+    def aplicar_ipconfig(self, nodo_id, modo, ip=None, gateway=None, dns=None):
+        self.ipconfigs = getattr(self, 'ipconfigs', []) + [(nodo_id, modo, ip and str(ip), gateway and str(gateway))]
+        return {'codigo': 0, 'salida': 'ok'}
+
+    def navegar(self, nodo_id, url):
+        return {'codigo': 0, 'http': 200, 'tipo': 'text/html', 'cuerpo': '<h1>%s</h1>' % url, 'truncado': False,
+                'error': None}
+
+    def tablas(self, nodo_id):
+        return {'arp': [], 'rutas': []}
 
     def enlace(self, enlace_id, arriba):
         pass

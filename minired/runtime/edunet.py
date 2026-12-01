@@ -340,6 +340,135 @@ class RedMininet:
         out, _ = p.communicate(timeout=10 + 2 * cantidad)
         return {'codigo': p.returncode, 'salida': out.decode(errors='replace')}
 
+    # --- funciones estilo Packet Tracer -------------------------------------
+
+    def direcciones(self, nodo_id):
+        """IPv4 con prefijo que el nodo tiene AHORA (incluye las que entregó el DHCP)."""
+        import json
+        nodo = self.plan.lab.nodo(nodo_id)
+        if nodo.tipo == TipoNodo.switch:
+            return []
+        datos = json.loads(self._ejecutar(self.nodo(nodo_id), ['ip', '-j', '-4', 'addr']) or '[]')
+        return ['%s/%s' % (a['local'], a['prefixlen']) for i in datos for a in i.get('addr_info', [])
+                if a.get('family') == 'inet' and not a['local'].startswith('127.')]
+
+    def ip_de(self, nodo_id):
+        """IP a la que apuntar un PDU simple: la del diseño o, si no tiene (DHCP), la actual."""
+        nodo = self.plan.lab.nodo(nodo_id)
+        for intf in sorted(nodo.interfaces, key=lambda i: i.puerto):
+            if intf.ip is not None:
+                return str(intf.ip.ip)
+            for sub in intf.subinterfaces:
+                return str(sub.ip.ip)
+        actuales = self.direcciones(nodo_id)
+        return actuales[0].split('/')[0] if actuales else None
+
+    def estado_enlaces(self):
+        """Estado REAL de cada extremo (operstate de Linux): las luces de los puertos.
+        Refleja también lo que el estudiante haga con 'ip link set down' en la terminal."""
+        import json
+        por_nodo = {}
+        for ep in self.plan.por_intf.values():
+            por_nodo.setdefault(ep.nodo, []).append(ep)
+        estado = {}
+        raiz = None
+        for nodo_id, extremos in por_nodo.items():
+            n = self._nodos.get(nodo_id)
+            if n is None:
+                continue
+            if getattr(n, 'inNamespace', False):
+                salida = self._ejecutar(n, ['ip', '-j', 'link'], tolerar=True)
+            else:
+                if raiz is None:
+                    raiz = subprocess.run(['ip', '-j', 'link'], capture_output=True, text=True, timeout=10).stdout
+                salida = raiz
+            try:
+                links = {l['ifname']: l for l in json.loads(salida or '[]')}
+            except ValueError:
+                links = {}
+            for ep in extremos:
+                l = links.get(ep.intf)
+                arriba = bool(l) and 'UP' in l.get('flags', []) and 'LOWER_UP' in l.get('flags', [])
+                estado[ep.intf] = {'enlace': ep.enlace, 'extremo': ep.extremo, 'arriba': arriba,
+                                   'operstate': (l or {}).get('operstate', 'ausente')}
+        return estado
+
+    def ipconfig(self, nodo_id):
+        """Configuración IP actual de una PC o servidor (como "IP Configuration" del Escritorio)."""
+        import json
+        n = self.nodo(nodo_id)
+        nodo = self.plan.lab.nodo(nodo_id)
+        intf = nombre_intf(nodo, 0)
+        direcciones = self.direcciones(nodo_id)
+        rutas = json.loads(self._ejecutar(n, ['ip', '-j', '-4', 'route']) or '[]')
+        gateway = next((r.get('gateway') for r in rutas if r.get('dst') == 'default'), None)
+        dns = None
+        ruta = os.path.join(self.directorio or '', nodo.nombre, 'resolv.conf')
+        if self.directorio and os.path.exists(ruta):
+            with open(ruta) as f:
+                dns = next((l.split()[1] for l in f if l.startswith('nameserver ') and len(l.split()) > 1), None)
+        return {'intf': intf, 'ip': direcciones[0] if direcciones else None, 'gateway': gateway, 'dns': dns,
+                'mac': self.plan.macs.get(intf)}
+
+    def aplicar_ipconfig(self, nodo_id, modo, ip=None, gateway=None, dns=None):
+        """Cambia la configuración IP en vivo: estática (IP, gateway, DNS) o por DHCP."""
+        nodo = self.plan.lab.nodo(nodo_id)
+        n = self.nodo(nodo_id)
+        intf = nombre_intf(nodo, 0)
+        if modo == 'dhcp':
+            return self.dhcp(nodo_id)
+        self._ejecutar(n, ['ip', '-4', 'addr', 'flush', 'dev', intf])
+        if ip is not None:
+            self._ejecutar(n, ['ip', 'addr', 'add', str(ip), 'dev', intf])
+        self._ejecutar(n, ['ip', 'route', 'del', 'default'], tolerar=True)
+        if gateway is not None:
+            self._ejecutar(n, ['ip', 'route', 'replace', 'default', 'via', str(gateway)])
+        if self.directorio:
+            with open(os.path.join(self._dir_nodo(nodo), 'resolv.conf'), 'w') as f:
+                if dns is not None:
+                    f.write('nameserver %s\n' % dns)
+        return {'codigo': 0, 'salida': 'Configuración aplicada en %s.' % intf}
+
+    def navegar(self, nodo_id, url, maximo=262144):
+        """Navegador web de la PC: pide la URL con curl DENTRO del namespace del nodo."""
+        argv = ['curl', '-sS', '-m', '5', '--proto', '=http', '--max-redirs', '0', '-o', '-',
+                '-w', '\n%{http_code} %{content_type}', '--', url]
+        p = self.popen(nodo_id, argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            out, err = p.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            out, err = p.communicate()
+        cuerpo, _, final = out.rpartition(b'\n')
+        partes = final.decode(errors='replace').split(' ', 1)
+        codigo_http = int(partes[0]) if partes and partes[0].isdigit() else 0
+        return {'codigo': p.returncode, 'http': codigo_http, 'tipo': partes[1] if len(partes) > 1 else '',
+                'cuerpo': cuerpo[:maximo].decode('utf-8', errors='replace'), 'truncado': len(cuerpo) > maximo,
+                'error': err.decode(errors='replace').strip() if p.returncode else None}
+
+    def tablas(self, nodo_id):
+        """Tablas para la lupa (Inspect): ARP y rutas de un host o router, MAC de un switch."""
+        import json
+        nodo = self.plan.lab.nodo(nodo_id)
+        n = self.nodo(nodo_id)
+        if nodo.tipo == TipoNodo.switch:
+            vlan = {}
+            for intf in nodo.interfaces:
+                vlan[nombre_intf(nodo, intf.puerto)] = ('acceso %d' % intf.vlan if intf.vlan is not None else
+                                                        'troncal %s' % ','.join(map(str, intf.troncal))
+                                                        if intf.troncal is not None else '')
+            return {'mac': [dict(f, modo=vlan.get(f['intf'], '')) for f in self._fdb(nodo, n)]}
+        vecinos = json.loads(self._ejecutar(n, ['ip', '-j', '-4', 'neigh']) or '[]')
+        rutas = json.loads(self._ejecutar(n, ['ip', '-j', '-4', 'route']) or '[]')
+        origen = {'kernel': 'conectada', 'ospf': 'OSPF', 'static': 'estática (FRR)', 'dhcp': 'DHCP', None: 'configurada'}
+        return {
+            'arp': [{'ip': v.get('dst'), 'mac': v.get('lladdr'), 'intf': v.get('dev'),
+                     'estado': ','.join(v.get('state', []))} for v in vecinos],
+            'rutas': [{'destino': '0.0.0.0/0' if r.get('dst') == 'default' else r.get('dst'),
+                       'via': r.get('gateway'), 'intf': r.get('dev'),
+                       'origen': origen.get(r.get('protocol'), r.get('protocol'))} for r in rutas],
+        }
+
     def dhcp(self, nodo_id):
         """Vuelve a pedir la IP por DHCP (para ver DISCOVER/OFFER/REQUEST/ACK en la simulación)."""
         nodo = self.plan.lab.nodo(nodo_id)
