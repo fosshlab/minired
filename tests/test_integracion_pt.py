@@ -82,6 +82,9 @@ def test_funciones_estilo_packet_tracer(tmp_path):
         cfg = c.get('/api/nodos/ca2/ipconfig', headers=AUTH).json()
         assert (cfg['ip'], cfg['gateway'], cfg['dns']) == ('10.30.0.77/24', '10.30.0.254', '10.30.0.1')
         assert c.post('/api/pdus/disparar', json={'origen': 'ca2', 'destino': 'srva'}, headers=AUTH).json()['exito']
+        # El PDU apunta a la IP que el equipo tiene ahora, no a la del diseño.
+        r = c.post('/api/pdus/disparar', json={'origen': 'srva', 'destino': 'ca2'}, headers=AUTH).json()
+        assert r['exito'] and r['ip'] == '10.30.0.77', r
         r = c.post('/api/nodos/ca2/ipconfig', json={'modo': 'dhcp'}, headers=AUTH).json()
         assert r['codigo'] == 0 and 'recibió' in r['salida'], r
         assert ipaddress.ip_interface(ip_actual('ca2')).ip in ipaddress.ip_network('10.30.0.0/24')

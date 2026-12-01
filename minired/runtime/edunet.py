@@ -353,15 +353,18 @@ class RedMininet:
                 if a.get('family') == 'inet' and not a['local'].startswith('127.')]
 
     def ip_de(self, nodo_id):
-        """IP a la que apuntar un PDU simple: la del diseño o, si no tiene (DHCP), la actual."""
+        """IP a la que apuntar un PDU simple: la que el equipo tiene AHORA (la del DHCP o la que se
+        cambió en vivo desde el Escritorio) y, si no tiene ninguna, la del diseño."""
+        actuales = self.direcciones(nodo_id)
+        if actuales:
+            return actuales[0].split('/')[0]
         nodo = self.plan.lab.nodo(nodo_id)
         for intf in sorted(nodo.interfaces, key=lambda i: i.puerto):
             if intf.ip is not None:
                 return str(intf.ip.ip)
             for sub in intf.subinterfaces:
                 return str(sub.ip.ip)
-        actuales = self.direcciones(nodo_id)
-        return actuales[0].split('/')[0] if actuales else None
+        return None
 
     def estado_enlaces(self):
         """Estado REAL de cada extremo (operstate de Linux): las luces de los puertos.
@@ -538,9 +541,12 @@ class RedMininet:
         """Tabla MAC de OVS como [{intf, vlan, mac}] (el puerto OpenFlow se traduce a su nombre)."""
         import json
         try:
+            # Cada bridge numera sus puertos OpenFlow desde 1: el mapa tiene que ser de ESTE bridge
+            # (con todas las interfaces de OVS, los números de dos switches se pisan).
+            propias = set(self._ejecutar(n, ['ovs-vsctl', 'list-ifaces', nodo.nombre]).split())
             tabla = json.loads(self._ejecutar(n, ['ovs-vsctl', '--format=json', '--columns=name,ofport',
                                                   'list', 'Interface']))
-            ofport = {str(fila[1]): fila[0] for fila in tabla['data']}
+            ofport = {str(fila[1]): fila[0] for fila in tabla['data'] if fila[0] in propias}
             salida = self._ejecutar(n, ['ovs-appctl', 'fdb/show', nodo.nombre])
         except (ErrorRed, ValueError, KeyError, subprocess.TimeoutExpired):
             return []
