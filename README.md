@@ -33,6 +33,13 @@ con root que también verifica que no quedan restos:
 - Servidor con DHCP y DNS (dnsmasq) y HTTP; PC que piden IP por DHCP.
 - NAT (PAT) y ACL de entrada con nftables, con contadores visibles.
 
+Herramientas al estilo Packet Tracer: **PDU simple** (clic en origen y destino envía un ping) con
+la lista de **escenario** (Disparar, Éxito/Fallido) que se guarda con el laboratorio; **luces de
+enlace** con el estado real de cada puerto; **Escritorio** de cada PC (Configuración IP en vivo,
+Símbolo del sistema y Navegador web); **lupa** con las tablas ARP, MAC y de rutas; **notas** en el
+lienzo; y vista de simulación **Simple** (modelo OSI con las decisiones explicadas) o **Avanzada**
+(estilo Wireshark).
+
 La simulación muestra la etiqueta VLAN de cada trama, decodifica DHCP, DNS, HTTP y OSPF y sigue un
 paquete a través de un NAT (con confianza "baja"). Todavía no: STP, LACP, IPv6 ni edición con la red
 en marcha.

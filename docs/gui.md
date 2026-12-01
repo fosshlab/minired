@@ -55,6 +55,27 @@ Aislamiento: cada nodo tiene su propio `resolv.conf`; FRR usa carpetas privadas 
 namespace del router (el FRR del sistema no se toca); las reglas nftables viven en el namespace del
 router. Al detener la red se termina todo proceso que quede en los namespaces del laboratorio.
 
+## Herramientas estilo Packet Tracer
+
+En la paleta, arriba de los equipos (Esc vuelve a Seleccionar):
+
+| Herramienta | Uso |
+|---|---|
+| ↖ Seleccionar | Elegir, mover, conectar, rectángulo de selección. |
+| ✉ PDU simple | Clic en el equipo de origen y en el de destino: se agrega al **escenario** (abajo a la derecha) y, con la red iniciada, se envía un ping real. La IP del destino se resuelve en vivo (también la que dio un DHCP). Cada PDU se puede volver a disparar; muestra Éxito o Fallido y la hora. Con la simulación activa, sus paquetes se ven paso a paso. |
+| 🔍 Lupa | Clic en un equipo (red iniciada): tabla MAC de un switch, tablas ARP y de rutas de PC, servidores y routers, leídas en ese momento. |
+| 📝 Nota | Clic en el lienzo: nota de texto (consignas). Se edita en el panel derecho. |
+
+**Luces de enlace:** con la red en marcha, cada extremo de cable muestra el estado real de su
+interfaz (verde arriba, roja abajo; ámbar mientras la red arranca). También refleja lo que se haga
+en la terminal, por ejemplo `ip link set dev pc1-eth0 down`.
+
+**Escritorio** (PC y servidores, red iniciada): *Configuración IP* (estática o DHCP, aplicada en
+vivo; por defecto también se guarda en el diseño), *Símbolo del sistema* (la terminal) y *Navegador
+web* (pide la página por HTTP desde la PC y la muestra sin scripts).
+
+PDU del escenario y notas se guardan en el JSON del laboratorio (`pdus`, `notas`).
+
 ## Pruebas
 
 ```bash
