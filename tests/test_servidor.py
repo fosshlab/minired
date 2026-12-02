@@ -247,3 +247,35 @@ def test_pdu_simple_ipconfig_navegador_y_tablas(cliente):
         assert cliente.post(nav, json={'url': url_mala}, headers=AUTH).status_code == 422, url_mala
     assert cliente.get('/api/nodos/pc1/tablas', headers=AUTH).json() == {'arp': [], 'rutas': []}
     assert cliente.post('/api/red/detener', headers=AUTH).status_code == 200
+
+
+def test_pdu_complejo_y_energia(cliente):
+    assert cliente.put('/api/lab', json=lab_json(), headers=AUTH).status_code == 200
+    assert cliente.post('/api/nodos/pc1/energia', json={'encendido': False}, headers=AUTH).status_code == 409
+    assert cliente.post('/api/red/iniciar', headers=AUTH).status_code == 200
+
+    pdu = '/api/pdus/disparar'
+    r = cliente.post(pdu, json={'origen': 'pc1', 'destino': 'pc2', 'protocolo': 'tcp', 'puerto': 80}, headers=AUTH)
+    assert r.status_code == 200 and r.json()['exito'] is False and r.json()['resultado'] == 'rechazada'
+    r = cliente.post(pdu, json={'origen': 'pc1', 'destino': 'pc2', 'ttl': 1, 'tamano': 100, 'cantidad': 2}, headers=AUTH)
+    assert r.status_code == 200 and r.json()['exito'] is True
+    for malo in ({'protocolo': 'tcp'}, {'protocolo': 'udp', 'puerto': 0}, {'protocolo': 'icmp', 'puerto': 80},
+                 {'protocolo': 'tcp', 'puerto': 80, 'cantidad': 3}, {'ttl': 0}, {'ttl': 256}, {'tamano': 5000},
+                 {'protocolo': 'sctp', 'puerto': 1}, {'protocolo': 'udp', 'puerto': '53;id'}):
+        r = cliente.post(pdu, json={'origen': 'pc1', 'destino': 'pc2', **malo}, headers=AUTH)
+        assert r.status_code == 422, malo
+
+    # Apagar pc2: estado publicado, el Escritorio y la terminal no abren, un PDU DESDE pc2 falla sin salir.
+    r = cliente.post('/api/nodos/pc2/energia', json={'encendido': False}, headers=AUTH)
+    assert r.status_code == 200 and r.json()['apagados'] == ['pc2']
+    assert cliente.get('/api/estado', headers=AUTH).json()['apagados'] == ['pc2']
+    r = cliente.get('/api/nodos/pc2/ipconfig', headers=AUTH)
+    assert r.status_code == 409 and 'apagado' in r.json()['detalle']
+    r = cliente.post(pdu, json={'origen': 'pc2', 'destino': 'pc1'}, headers=AUTH)
+    assert r.json()['exito'] is False and r.json()['resultado'] == 'origen_apagado'
+    # Bajar y subir el enlace de pc2 con pc2 apagado: al subir, su punta no se toca.
+    assert cliente.post('/api/enlaces/e2/estado', json={'arriba': True}, headers=AUTH).status_code == 200
+    assert cliente.post('/api/nodos/pc2/energia', json={'encendido': True}, headers=AUTH).json()['apagados'] == []
+    assert cliente.post('/api/nodos/zz/energia', json={'encendido': True}, headers=AUTH).status_code == 404
+    assert cliente.post('/api/red/detener', headers=AUTH).status_code == 200
+    assert cliente.get('/api/estado', headers=AUTH).json()['apagados'] == []

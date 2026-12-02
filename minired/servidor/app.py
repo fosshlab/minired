@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 from ..captura.disector import ErrorDisector
-from ..modelo.topologia import ID_RE, Lab
+from ..modelo.topologia import ID_RE, Lab, PduSimple
 from ..runtime.controlador import Conflicto
 from .seguridad import (CABECERAS_SEGURIDAD, SUBPROTOCOLO, MiddlewareSeguridad,
                         politica_contenido)
@@ -69,9 +69,13 @@ class PedidoPing(BaseModel):
     cantidad: int = Field(default=1, ge=1, le=5)
 
 
-class PedidoPdu(BaseModel):
-    origen: str = Field(pattern=ID_RE)
-    destino: str = Field(pattern=ID_RE)
+class PedidoPdu(PduSimple):
+    """Un PDU a disparar: los mismos campos (y validaciones) que el del escenario; el id no hace falta."""
+    id: str = Field(default='pdu', pattern=ID_RE)
+
+
+class PedidoEnergia(BaseModel):
+    encendido: bool
 
 
 class PedidoIpconfig(BaseModel):
@@ -224,7 +228,15 @@ def crear_app(controlador, config):
         for nodo_id in (pedido.origen, pedido.destino):
             if controlador.lab.nodo(nodo_id) is None:
                 raise HTTPException(404, 'equipo inexistente: %s' % nodo_id)
-        return await controlador.disparar_pdu(pedido.origen, pedido.destino)
+        return await controlador.disparar_pdu(pedido.origen, pedido.destino, pedido.protocolo, pedido.puerto,
+                                              pedido.ttl, pedido.tamano, pedido.cantidad)
+
+    @app.post('/api/nodos/{nodo_id}/energia')
+    async def energia(pedido: PedidoEnergia, nodo_id: str = ID()):
+        try:
+            return await controlador.energia(nodo_id, pedido.encendido)
+        except KeyError:
+            raise HTTPException(404, 'nodo inexistente') from None
 
     @app.get('/api/enlaces/estado')
     async def estado_enlaces():

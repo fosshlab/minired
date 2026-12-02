@@ -188,3 +188,17 @@ def test_pdus_y_notas_se_validan():
     assert 'id de nota repetido' in str(e.value)
     with pytest.raises(ValidationError):
         Lab.model_validate(dict(base, notas=[{'id': 'n9', 'texto': 'x' * 501}]))
+
+
+def test_pdu_complejo_se_valida():
+    lab = lab_3pc().model_dump(mode='json')
+    bien = [{'id': 'u1', 'origen': 'pc1', 'destino': 'pc2', 'protocolo': 'tcp', 'puerto': 80},
+            {'id': 'u2', 'origen': 'pc1', 'destino': 'pc2', 'protocolo': 'udp', 'puerto': 53, 'ttl': 2},
+            {'id': 'u3', 'origen': 'pc1', 'destino': 'pc2', 'ttl': 1, 'tamano': 1400, 'cantidad': 5},
+            {'id': 'u4', 'origen': 'pc1', 'destino': 'pc2'}]
+    cargado = Lab.model_validate({**lab, 'pdus': bien})
+    assert [p.protocolo for p in cargado.pdus] == ['tcp', 'udp', 'icmp', 'icmp']
+    for malo in ({'protocolo': 'tcp'}, {'protocolo': 'icmp', 'puerto': 22}, {'protocolo': 'udp', 'puerto': 70000},
+                 {'protocolo': 'tcp', 'puerto': 22, 'tamano': 10}, {'cantidad': 6}, {'ttl': 0}):
+        with pytest.raises(ValidationError):
+            Lab.model_validate({**lab, 'pdus': [{'id': 'u1', 'origen': 'pc1', 'destino': 'pc2', **malo}]})

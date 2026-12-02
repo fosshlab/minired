@@ -145,6 +145,25 @@ class PduSimple(Estricto):
     id: str = Field(pattern=ID_RE)
     origen: str = Field(pattern=ID_RE)
     destino: str = Field(pattern=ID_RE)
+    # PDU complejo (como el "Complex PDU" de PT): protocolo, puerto y campos de IP elegidos.
+    # Sin estos campos es el PDU simple de siempre (un ping).
+    protocolo: Literal['icmp', 'tcp', 'udp'] = 'icmp'
+    puerto: Optional[int] = Field(default=None, ge=1, le=65535)    # destino, TCP/UDP
+    ttl: Optional[int] = Field(default=None, ge=1, le=255)
+    tamano: Optional[int] = Field(default=None, ge=0, le=1400)     # bytes de datos ICMP
+    cantidad: int = Field(default=1, ge=1, le=5)                   # ecos ICMP
+
+    @model_validator(mode='after')
+    def _coherente(self):
+        if self.protocolo == 'icmp':
+            if self.puerto is not None:
+                raise ValueError('un PDU ICMP no lleva puerto')
+        else:
+            if self.puerto is None:
+                raise ValueError('un PDU %s necesita el puerto de destino' % self.protocolo.upper())
+            if self.tamano is not None or self.cantidad != 1:
+                raise ValueError('tamaño y cantidad son solo para ICMP')
+        return self
 
 
 class Nota(Estricto):

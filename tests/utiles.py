@@ -133,8 +133,19 @@ class RedFalsa:
     def tablas(self, nodo_id):
         return {'arp': [], 'rutas': []}
 
-    def enlace(self, enlace_id, arriba):
-        pass
+    def pdu(self, nodo_id, ip, protocolo='icmp', puerto=None, ttl=None, tamano=None, cantidad=1):
+        self.pdus = getattr(self, 'pdus', []) + [(nodo_id, str(ip), protocolo, puerto, ttl, tamano, cantidad)]
+        if protocolo == 'icmp':
+            return {'codigo': 0, 'salida': 'ping %s' % ip, 'resultado': 'respuesta', 'detalle': 'Echo reply'}
+        return {'codigo': 1, 'salida': '', 'resultado': 'rechazada', 'detalle': 'RST'}
+
+    def enlace(self, enlace_id, arriba, apagados=()):
+        self.enlaces_tocados = getattr(self, 'enlaces_tocados', []) + [(enlace_id, arriba, set(apagados))]
+
+    def energia(self, nodo_id, encendido, enlaces_caidos=()):
+        self.energias = getattr(self, 'energias', []) + [(nodo_id, encendido, set(enlaces_caidos))]
+        return [eid for eid, par in self.plan.enlaces.items() for ep in par if ep.nodo == nodo_id
+                and (not encendido or eid not in enlaces_caidos)]
 
 
 def escenario_grabado(nombre):

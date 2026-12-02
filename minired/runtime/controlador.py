@@ -100,6 +100,7 @@ class Controlador:
         self.captura = None
         self.terminales = set()
         self.enlaces_caidos = set()   # enlaces bajados a mano con la red activa
+        self.apagados = set()         # equipos apagados con la red activa
         self.bus = None
         self._candado = asyncio.Lock()
 
@@ -117,6 +118,7 @@ class Controlador:
             'error': self.error,
             'enlaces': self.plan.mapa_publico() if self.plan else None,
             'enlaces_caidos': sorted(self.enlaces_caidos),
+            'apagados': sorted(self.apagados),
             'captura': self.captura.estado() if self.captura else None,
         }
 
@@ -151,6 +153,7 @@ class Controlador:
                 raise
             self.plan, self.red = plan, red
             self.enlaces_caidos = {e.id for e in self.lab.enlaces if e.desconectado}
+            self.apagados = set()
             self._cambiar(ACTIVA)
 
     async def detener(self):
@@ -174,6 +177,7 @@ class Controlador:
                 self.red = None
                 self.plan = None
                 self.enlaces_caidos = set()
+                self.apagados = set()
             self._cambiar(DISENO)
 
     async def apagar(self):
@@ -203,18 +207,50 @@ class Controlador:
         nodo = self.lab.nodo(nodo_id)
         if nodo is None or nodo.tipo.value not in ('pc', 'servidor'):
             raise Conflicto('%s es solo para PC y servidores' % que)
+        self._exigir_encendido(nodo_id)
 
-    async def disparar_pdu(self, origen, destino):
-        """PDU simple: un ping de origen a destino, resolviendo la IP del destino (también la de DHCP)."""
+    def _exigir_encendido(self, nodo_id):
+        if nodo_id in self.apagados:
+            raise Conflicto('%s está apagado: encendelo primero' % self.lab.nodo(nodo_id).nombre)
+
+    async def disparar_pdu(self, origen, destino, protocolo='icmp', puerto=None, ttl=None, tamano=None,
+                           cantidad=1):
+        """PDU simple (un ping) o complejo (ICMP con TTL/tamaño, TCP o UDP a un puerto), resolviendo
+        la IP del destino (también la de DHCP). El tráfico es real: con la simulación activa se ve."""
         self._exigir_activa()
         for nodo_id in (origen, destino):
             if self.lab.nodo(nodo_id).tipo.value == 'switch':
                 raise Conflicto('un switch no tiene IP: elegí una PC, un servidor o un router')
+        if origen in self.apagados:
+            # Como en PT: un equipo apagado no puede mandar nada. El destino apagado sí se prueba
+            # (el PDU sale y falla, que es lo que hay que ver).
+            return {'codigo': 1, 'ip': None, 'exito': False, 'resultado': 'origen_apagado',
+                    'detalle': '%s está apagado: no puede enviar el PDU.' % self.lab.nodo(origen).nombre,
+                    'salida': ''}
         ip = await asyncio.to_thread(self.red.ip_de, destino)
         if ip is None:
             raise Conflicto('%s todavía no tiene IP' % self.lab.nodo(destino).nombre)
-        r = await self.worker.run(lambda: self.red.ping(origen, ip, 1))
+        r = await self.worker.run(lambda: self.red.pdu(origen, ip, protocolo, puerto, ttl, tamano, cantidad))
         return {**r, 'ip': ip, 'exito': r['codigo'] == 0}
+
+    async def energia(self, nodo_id, encendido):
+        """Apagar o encender un equipo con la red activa (no cambia el diseño guardado)."""
+        self._exigir_activa()
+        if self.lab.nodo(nodo_id) is None:
+            raise KeyError(nodo_id)
+        if encendido == (nodo_id not in self.apagados):
+            return self.estado_dict()
+        caidos = set(self.enlaces_caidos)
+        enlaces = await self.worker.run(lambda: self.red.energia(nodo_id, encendido, caidos))
+        if encendido:
+            self.apagados.discard(nodo_id)
+            if self.captura is not None and self.captura.activa:
+                for eid in enlaces:
+                    await asyncio.to_thread(self.captura.activar_enlace, eid)
+        else:
+            self.apagados.add(nodo_id)   # tcpdump sigue vivo con la interfaz abajo: no hay que tocar la captura
+        self.publicar(self.estado_dict())
+        return self.estado_dict()
 
     async def estado_enlaces(self):
         """Luces de los puertos. Lectura sola: no pasa por la cola del worker (se consulta seguido)."""
@@ -257,7 +293,8 @@ class Controlador:
         self._exigir_activa()
         if enlace_id not in self.plan.enlaces:
             raise KeyError(enlace_id)
-        await self.worker.run(lambda: self.red.enlace(enlace_id, arriba))
+        apagados = set(self.apagados)
+        await self.worker.run(lambda: self.red.enlace(enlace_id, arriba, apagados))
         if arriba:
             self.enlaces_caidos.discard(enlace_id)
             if self.captura is not None and self.captura.activa:
@@ -307,6 +344,7 @@ class Controlador:
 
     async def abrir_terminal(self, nodo_id):
         self._exigir_activa()
+        self._exigir_encendido(nodo_id)
 
         def crear():
             maestro, esclavo = pty.openpty()

@@ -6,8 +6,10 @@ como lista de argumentos y los valores ya vienen validados por el modelo.
 
 import fcntl
 import os
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import termios
 import time
@@ -15,6 +17,86 @@ import time
 from ..modelo.topologia import HOSTS, TipoNodo, nombre_intf, nombre_subintf
 from . import servicios as sv
 from .procesos import inodo_netns, matar_netns
+
+
+# Sonda del PDU complejo TCP/UDP. Corre DENTRO del namespace del origen con `python3 -I -c`;
+# imprime una palabra (y, si la hay, la IP de quien avisó con ICMP). Con IP_RECVERR el kernel
+# entrega los ICMP de error (TTL agotado, puerto o destino inalcanzable) que provoca el PDU.
+SONDA = r"""
+import errno, socket, struct, sys
+proto, ip, puerto, ttl = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+s = socket.socket(socket.AF_INET, socket.SOCK_STREAM if proto == 'tcp' else socket.SOCK_DGRAM)
+if ttl:
+    s.setsockopt(socket.IPPROTO_IP, socket.IP_TTL, ttl)
+s.setsockopt(socket.IPPROTO_IP, 11, 1)  # IP_RECVERR
+s.settimeout(3)
+def fin(r):
+    print(r)
+    sys.exit(0)
+def icmp():
+    try:
+        _, anc, _, _ = s.recvmsg(512, 512, socket.MSG_ERRQUEUE | socket.MSG_DONTWAIT)
+    except OSError:
+        return None
+    for nivel, tipo, datos in anc:
+        if nivel == socket.IPPROTO_IP and tipo == 11 and len(datos) >= 24:
+            _, origen, t, c = struct.unpack('=IBBB', datos[:7])
+            quien = socket.inet_ntoa(datos[20:24])
+            if origen == 2 and t == 11:
+                return 'ttl_excedido ' + quien
+            if origen == 2 and t == 3 and c == 3:
+                return 'rechazada ' + quien
+            if origen == 2 and t == 3:
+                return 'inalcanzable ' + quien
+    return None
+try:
+    s.connect((ip, puerto))
+    if proto == 'tcp':
+        fin('aceptada')
+    if puerto == 53:  # una consulta DNS de verdad, para que el servidor conteste
+        datos = bytes.fromhex('123401000001000000000000') + b'\x07minired\x03lab\x00\x00\x01\x00\x01'
+    else:
+        datos = b'minired PDU\n'
+    s.send(datos)
+    s.recv(2048)
+    fin('respuesta')
+except socket.timeout:
+    fin(icmp() or 'sin_respuesta')
+except ConnectionRefusedError:
+    fin(icmp() or 'rechazada')
+except OSError as e:
+    fin(icmp() or {errno.EHOSTUNREACH: 'inalcanzable', errno.ENETUNREACH: 'sin_ruta'}.get(e.errno, 'error'))
+"""
+
+DETALLE_SONDA = {
+    'aceptada': 'SYN → SYN-ACK: hay un servicio escuchando en ese puerto y aceptó la conexión.',
+    'respuesta': 'El servicio UDP contestó el datagrama.',
+    'rechazada': None,  # depende del protocolo: ver detalle_sonda()
+    'sin_respuesta': None,
+    'ttl_excedido': 'TTL agotado en el camino: el router {quien} descartó el paquete y avisó con ICMP "Time exceeded".',
+    'inalcanzable': 'Destino inalcanzable{de}: sin ruta, o nadie respondió al ARP.',
+    'sin_ruta': 'El origen no tiene ruta hacia esa red (falta el gateway o una ruta).',
+    'error': 'No se pudo enviar el PDU.',
+}
+
+
+def detalle_sonda(protocolo, linea):
+    """('tcp', 'ttl_excedido 10.0.1.1') -> ('ttl_excedido', texto para el estudiante)."""
+    partes = (linea or 'error').split()
+    resultado, quien = partes[0], (partes[1] if len(partes) > 1 else '')
+    if resultado not in DETALLE_SONDA:
+        resultado = 'error'
+    if resultado == 'rechazada':
+        texto = ('SYN → RST: el equipo existe pero nada escucha en ese puerto (o una ACL lo rechazó).'
+                 if protocolo == 'tcp' else
+                 'ICMP "puerto inalcanzable": el equipo existe pero nada escucha en ese puerto UDP.')
+    elif resultado == 'sin_respuesta':
+        texto = ('Sin respuesta al SYN: el paquete se perdió o un filtro (ACL con drop) lo descartó.'
+                 if protocolo == 'tcp' else
+                 'Sin respuesta: en UDP puede ser un servicio que no contesta, o un filtro que descarta.')
+    else:
+        texto = DETALLE_SONDA[resultado].format(quien=quien or '?', de=' (avisó %s)' % quien if quien else '')
+    return resultado, texto
 
 
 class ErrorRed(Exception):
@@ -340,6 +422,45 @@ class RedMininet:
         out, _ = p.communicate(timeout=10 + 2 * cantidad)
         return {'codigo': p.returncode, 'salida': out.decode(errors='replace')}
 
+    def pdu(self, nodo_id, ip, protocolo='icmp', puerto=None, ttl=None, tamano=None, cantidad=1):
+        """PDU complejo: tráfico REAL desde el namespace del origen y qué respondió la red.
+
+        ICMP: ping (con TTL y tamaño elegidos). TCP: un connect() (SYN → SYN-ACK, RST o nada).
+        UDP: un datagrama (respuesta, ICMP "puerto inalcanzable" o nada). La palabra `resultado`
+        resume lo observado; `detalle` lo explica para el estudiante.
+        """
+        if protocolo == 'icmp':
+            argv = ['ping', '-c', str(int(cantidad)), '-W', '2']
+            if ttl is not None:
+                argv += ['-t', str(int(ttl))]
+            if tamano is not None:
+                argv += ['-s', str(int(tamano))]
+            p = self.popen(nodo_id, argv + [str(ip)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            out, _ = p.communicate(timeout=10 + 3 * int(cantidad))
+            salida = out.decode(errors='replace')
+            if p.returncode == 0:
+                return {'codigo': 0, 'salida': salida, 'resultado': 'respuesta',
+                        'detalle': 'Echo reply: el destino respondió.'}
+            if 'Time to live exceeded' in salida:
+                quien = re.search(r'From (\S+?)(?: |:).*Time to live exceeded', salida)
+                return {'codigo': 1, 'salida': salida, 'resultado': 'ttl_excedido',
+                        'detalle': DETALLE_SONDA['ttl_excedido'].format(quien=quien.group(1) if quien else '?')}
+            if 'Unreachable' in salida or 'unreachable' in salida:
+                return {'codigo': 1, 'salida': salida, 'resultado': 'inalcanzable',
+                        'detalle': 'Destino inalcanzable (sin ruta, o nadie respondió al ARP).'}
+            return {'codigo': 1, 'salida': salida, 'resultado': 'sin_respuesta',
+                    'detalle': 'Sin respuesta: el eco se perdió o fue filtrado.'}
+        argv = [sys.executable, '-I', '-c', SONDA, protocolo, str(ip), str(int(puerto)),
+                str(int(ttl)) if ttl is not None else '0']
+        p = self.popen(nodo_id, argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        out, _ = p.communicate(timeout=15)
+        lineas = out.decode(errors='replace').strip().splitlines()
+        resultado, detalle = detalle_sonda(protocolo, lineas[-1] if lineas else '')
+        exito = resultado in ('aceptada', 'respuesta')
+        nombre = '%s %s:%s' % (protocolo.upper(), ip, puerto)
+        return {'codigo': 0 if exito else 1, 'resultado': resultado, 'detalle': detalle,
+                'salida': '%s → %s\n%s' % (nombre, resultado, detalle)}
+
     # --- funciones estilo Packet Tracer -------------------------------------
 
     def direcciones(self, nodo_id):
@@ -566,26 +687,62 @@ class RedMininet:
                     r.append(ext.puerto)
         return r
 
-    def enlace(self, enlace_id, arriba):
+    def enlace(self, enlace_id, arriba, apagados=()):
         """Baja o sube los dos extremos de un enlace (como desenchufar el cable).
 
         Al bajar una interfaz, Linux borra las rutas que salen por ella (gateway, estáticas,
         la que dejó el DHCP) y al subirla no las repone: se guardan antes y se reponen después.
-        Las rutas que instala FRR (con "proto") las repone zebra.
+        Las rutas que instala FRR (con "proto") las repone zebra. Al subir, el extremo de un
+        equipo apagado sigue abajo (el cable vuelve, el equipo no).
         """
         a, b = self.plan.enlaces[enlace_id]
+        extremos = [ep for ep in (a, b) if not (arriba and ep.nodo in apagados)]
         if not arriba:
-            for ep in (a, b):
-                if ep.tipo != TipoNodo.switch:
-                    self._rutas_guardadas.setdefault(ep.nodo, set()).update(self._rutas_manuales(ep.nodo))
-        for ep in (a, b):
+            for ep in extremos:
+                self._guardar_rutas(ep)
+        for ep in extremos:
             self._ejecutar(self.nodo(ep.nodo), ['ip', 'link', 'set', 'dev', ep.intf,
                                                 'up' if arriba else 'down'])
         if arriba:
-            for ep in (a, b):
-                for ruta in sorted(self._rutas_guardadas.get(ep.nodo, ()), key=lambda r: r[0] == 'default'):
-                    # tolerar: la ruta puede salir por otro enlace que sigue caído
-                    self._ejecutar(self.nodo(ep.nodo), ['ip', 'route', 'replace', *ruta], tolerar=True)
+            for ep in extremos:
+                self._reponer_rutas(ep)
+
+    def energia(self, nodo_id, encendido, enlaces_caidos=()):
+        """Apagar o encender un equipo, como el botón de Packet Tracer.
+
+        Apagar baja TODAS sus interfaces: del otro lado del cable se pierde la portadora y las
+        luces de los dos extremos quedan rojas. Encender las sube (menos las de enlaces bajados
+        a mano) y arranca "en limpio": sin tabla ARP (o MAC, en un switch), como recién prendido.
+        Los servicios siguen corriendo pero nadie los alcanza mientras está apagado.
+        Devuelve los enlaces tocados.
+        """
+        extremos = [(eid, ep) for eid, par in self.plan.enlaces.items() for ep in par if ep.nodo == nodo_id]
+        n = self.nodo(nodo_id)
+        if not encendido:
+            for _, ep in extremos:
+                self._guardar_rutas(ep)
+            for _, ep in extremos:
+                self._ejecutar(n, ['ip', 'link', 'set', 'dev', ep.intf, 'down'])
+            return [eid for eid, _ in extremos]
+        subir = [(eid, ep) for eid, ep in extremos if eid not in enlaces_caidos]
+        for _, ep in subir:
+            self._ejecutar(n, ['ip', 'link', 'set', 'dev', ep.intf, 'up'])
+        if self.plan.lab.nodo(nodo_id).tipo == TipoNodo.switch:
+            self._ejecutar(n, ['ovs-appctl', 'fdb/flush', self.plan.lab.nodo(nodo_id).nombre], tolerar=True)
+        else:
+            self._ejecutar(n, ['ip', 'neigh', 'flush', 'all'], tolerar=True)
+            for _, ep in subir[:1]:
+                self._reponer_rutas(ep)
+        return [eid for eid, _ in subir]
+
+    def _guardar_rutas(self, ep):
+        if ep.tipo != TipoNodo.switch:
+            self._rutas_guardadas.setdefault(ep.nodo, set()).update(self._rutas_manuales(ep.nodo))
+
+    def _reponer_rutas(self, ep):
+        for ruta in sorted(self._rutas_guardadas.get(ep.nodo, ()), key=lambda r: r[0] == 'default'):
+            # tolerar: la ruta puede salir por otro enlace que sigue caído
+            self._ejecutar(self.nodo(ep.nodo), ['ip', 'route', 'replace', *ruta], tolerar=True)
 
     def _rutas_manuales(self, nodo_id):
         """Rutas IPv4 del nodo que no son de una red conectada ni de FRR (sin 'proto' ni 'scope link')."""
