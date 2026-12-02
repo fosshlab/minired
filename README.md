@@ -69,7 +69,8 @@ sudo ~/.venvs/minired/bin/python -m minired gui
 El comando muestra `http://127.0.0.1:8787/#token=…`: abrí esa dirección completa en el navegador
 de la misma máquina, o desde tu equipo con un túnel `ssh -L 8787:127.0.0.1:8787 usuario@vm`.
 
-Uso detallado, pruebas y funcionamiento de la simulación: [docs/gui.md](docs/gui.md).
+Uso detallado, pruebas y funcionamiento de la simulación: [docs/gui.md](docs/gui.md), o el sitio de
+documentación completo en `docs/` (MkDocs: `mkdocs serve`).
 
 ## Seguridad
 

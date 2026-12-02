@@ -8,3 +8,7 @@ captura.log
 .venv/
 build/
 dist/
+
+# sitio de documentación compilado
+site/
+_site/

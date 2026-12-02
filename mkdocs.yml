@@ -1,0 +1,51 @@
+site_name: minired
+site_description: Laboratorio de redes sobre Mininet con interfaz web y simulación de tráfico real, al estilo Packet Tracer.
+site_url: https://fosshlab.github.io/minired/
+repo_url: https://github.com/fosshlab/minired
+repo_name: fosshlab/minired
+edit_uri: edit/main/docs/
+copyright: Código bajo licencia BSD-3-Clause · FOSSHLab
+
+theme:
+  name: material
+  language: es
+  features:
+    - navigation.instant
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: teal
+      toggle: { icon: material/weather-night, name: Modo oscuro }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: teal
+      toggle: { icon: material/weather-sunny, name: Modo claro }
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc: { permalink: true }
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed: { alternate_style: true }
+
+nav:
+  - Inicio: index.md
+  - Primeros pasos:
+      - Instalación: instalacion.md
+      - Guía de uso: gui.md
+  - Funciones:
+      - Simulación de tráfico real: simulacion.md
+      - Herramientas estilo Packet Tracer: herramientas.md
+  - Cómo funciona: arquitectura.md
+  - Comunidad:
+      - Colaborar: colaborar.md
+      - Curso de verano 2027: curso.md
