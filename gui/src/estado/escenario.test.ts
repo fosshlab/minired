@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Nodo } from '../api/tipos';
-import { colorLuz, motivoNoExtremo, nuevaNota, nuevoPdu, pdusSin } from './escenario';
+import { colorLuz, errorOpcionesPdu, motivoNoExtremo, nuevaNota, nuevoPdu, pdusSin, tipoPdu } from './escenario';
 
 const nodo = (id: string, tipo: Nodo['tipo']): Nodo => ({ id, tipo, nombre: id, x: 0, y: 0, interfaces: [] });
 
@@ -37,5 +37,29 @@ describe('luces de enlace', () => {
     expect(colorLuz('activa', true, true, false)).toBe('roja');        // lectura vieja: manda el servidor
     expect(colorLuz('diseño', undefined, false, true)).toBe('roja');    // cable desconectado
     expect(colorLuz('diseño', undefined, false, false)).toBeNull();
+  });
+});
+
+describe('PDU complejo', () => {
+  it('guarda solo los campos de su protocolo', () => {
+    expect(nuevoPdu([], 'a', 'b', { protocolo: 'tcp', puerto: 80, tamano: 100, cantidad: 3 }))
+      .toEqual({ id: 'u1', origen: 'a', destino: 'b', protocolo: 'tcp', puerto: 80 });
+    expect(nuevoPdu([], 'a', 'b', { protocolo: 'icmp', ttl: 1, tamano: 0, cantidad: 1 }))
+      .toEqual({ id: 'u1', origen: 'a', destino: 'b', ttl: 1, tamano: 0 });
+    expect(nuevoPdu([], 'a', 'b')).toEqual({ id: 'u1', origen: 'a', destino: 'b' });
+  });
+  it('describe el tipo como la lista de PT', () => {
+    expect(tipoPdu({})).toBe('ICMP');
+    expect(tipoPdu({ protocolo: 'udp', puerto: 53, ttl: 2 })).toBe('UDP 53 · TTL 2');
+    expect(tipoPdu({ ttl: 1, tamano: 1000, cantidad: 3 })).toBe('ICMP · TTL 1 · 1000 B · ×3');
+  });
+  it('valida con los límites del servidor', () => {
+    expect(errorOpcionesPdu({ protocolo: 'tcp', puerto: 80 })).toBeNull();
+    expect(errorOpcionesPdu({ protocolo: 'tcp', puerto: null })).toMatch(/puerto/);
+    expect(errorOpcionesPdu({ protocolo: 'udp', puerto: 70000 })).toMatch(/puerto/);
+    expect(errorOpcionesPdu({ ttl: 0 })).toMatch(/TTL/);
+    expect(errorOpcionesPdu({ ttl: Number('x') })).toMatch(/TTL/);
+    expect(errorOpcionesPdu({ tamano: 1401 })).toMatch(/tamaño/);
+    expect(errorOpcionesPdu({ cantidad: 6 })).toMatch(/cantidad/);
   });
 });

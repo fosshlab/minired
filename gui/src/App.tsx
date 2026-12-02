@@ -23,7 +23,8 @@ function procesarEvento(e: Evento) {
   if (e.tipo === 'estado') {
     const antes = lab.estadoRed;
     useLab.setState({ estadoRed: e.estado, errorRed: e.error, captura: e.captura,
-      enlacesCaidos: e.estado === 'activa' ? e.enlaces_caidos ?? [] : [] });
+      enlacesCaidos: e.estado === 'activa' ? e.enlaces_caidos ?? [] : [],
+      apagados: e.estado === 'activa' ? e.apagados ?? [] : [] });
     if (e.estado !== 'activa' && antes === 'activa') { usePanel.getState().cerrarTodas(); usePanel.getState().limpiarCorrida(); }
     if (e.estado === 'diseño' || e.estado === 'error') { sim.setActivo(false); sim.elegir(null); }
     else if (e.captura?.activa) sim.setActivo(true);

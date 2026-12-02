@@ -7,6 +7,7 @@ import type { Herramienta } from '../estado/escenario';
 const HERRAMIENTAS: { id: Herramienta; icono: string; nombre: string; ayuda: string }[] = [
   { id: 'seleccionar', icono: '↖', nombre: 'Seleccionar', ayuda: 'Elegir, mover y conectar (Esc)' },
   { id: 'pdu', icono: '✉', nombre: 'PDU simple', ayuda: 'Clic en el origen y en el destino: envía un ping y lo agrega al escenario' },
+  { id: 'pdu-complejo', icono: '✉⚙', nombre: 'PDU complejo', ayuda: 'Clic en el origen y en el destino: elegís protocolo (ICMP, TCP, UDP), puerto y TTL' },
   { id: 'lupa', icono: '🔍', nombre: 'Lupa', ayuda: 'Clic en un equipo: tablas ARP, MAC y de rutas (con la red iniciada)' },
   { id: 'nota', icono: '📝', nombre: 'Nota', ayuda: 'Clic en el lienzo: agrega una nota de texto' },
 ];

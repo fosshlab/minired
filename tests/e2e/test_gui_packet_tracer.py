@@ -18,7 +18,7 @@ from test_gui_modos_trafico import cargar, detener, iniciar, ping  # noqa: E402
 
 pytestmark = pytest.mark.skipif(not URL, reason='falta MINIRED_E2E_URL (servidor minired gui en marcha)')
 
-from escenarios import lab_servicios  # noqa: E402
+from escenarios import lab_nat_acl, lab_servicios  # noqa: E402
 from utiles import lab_3pc  # noqa: E402
 
 CAPTURAS = os.environ.get('MINIRED_E2E_CAPTURAS')
@@ -166,3 +166,74 @@ def test_navegador_web(pagina, tmp_path):
     ventana.get_by_role('button', name='Ir').click()
     expect(ventana.locator('.aviso')).to_contain_text('No se pudo abrir', timeout=15000)
     ventana.get_by_role('button', name='Cerrar escritorio').click()
+
+
+def pdu_complejo(pag, origen, destino, protocolo, puerto=None, ttl=None):
+    herramienta(pag, 'PDU complejo')
+    nodo(pag, origen).click()
+    nodo(pag, destino).click()
+    dialogo = pag.get_by_role('dialog', name='PDU complejo')
+    dialogo.get_by_role('radio', name=protocolo).check()
+    if puerto is not None:
+        dialogo.get_by_label('Puerto de destino').fill(str(puerto))
+    if ttl is not None:
+        dialogo.get_by_label('TTL').fill(str(ttl))
+    return dialogo
+
+
+def test_pdu_complejo_y_encender_apagar(pagina, tmp_path):
+    pag = pagina
+    cargar(pag, tmp_path, lab_nat_acl())
+    iniciar(pag)
+    filas = pag.locator('.lista-pdu tbody tr')
+
+    # TCP 80 hacia el servidor (a través del NAT): SYN-ACK. El servidor HTTP puede tardar en arrancar.
+    dialogo = pdu_complejo(pag, 'n1', 'nsrv', 'TCP', 80)
+    foto(pag, '34_pdu_complejo.png')
+    dialogo.get_by_role('button', name='Crear y enviar').click()
+    expect(filas.first.locator('.tipo-pdu')).to_have_text('TCP 80')
+    for _ in range(10):
+        expect(filas.first.locator('.estado-pdu')).not_to_have_text('En curso', timeout=15000)
+        if filas.first.locator('.estado-pdu').text_content() == 'Éxito':
+            break
+        pag.get_by_role('button', name='Disparar u1').click()
+    expect(filas.first.locator('.estado-pdu')).to_have_text('Éxito')
+
+    # TCP 22: nadie escucha, RST. Validación del diálogo: puerto fuera de rango.
+    dialogo = pdu_complejo(pag, 'n1', 'nsrv', 'TCP', 70000)
+    expect(dialogo.locator('.aviso')).to_contain_text('1 a 65535')
+    expect(dialogo.get_by_role('button', name='Crear y enviar')).to_be_disabled()
+    dialogo.get_by_label('Puerto de destino').fill('22')
+    dialogo.get_by_role('button', name='Crear y enviar').click()
+    expect(filas.nth(1).locator('.estado-pdu')).to_have_text('Fallido', timeout=15000)
+    expect(filas.nth(1).locator('.detalle-pdu')).to_contain_text('RST')
+
+    # ICMP con TTL 1: lo descarta el router y avisa.
+    pdu_complejo(pag, 'n1', 'nsrv', 'ICMP', ttl=1).get_by_role('button', name='Crear y enviar').click()
+    expect(filas.nth(2).locator('.tipo-pdu')).to_have_text('ICMP · TTL 1')
+    expect(filas.nth(2).locator('.estado-pdu')).to_have_text('Fallido', timeout=15000)
+    expect(filas.nth(2).locator('.detalle-pdu')).to_contain_text('10.40.0.254')
+    # La ACL deniega ICMP desde n2 pero TCP pasa.
+    pdu_complejo(pag, 'n2', 'nsrv', 'TCP', 80).get_by_role('button', name='Crear y enviar').click()
+    expect(filas.nth(3).locator('.estado-pdu')).to_have_text('Éxito', timeout=15000)
+    pag.keyboard.press('Escape')
+
+    # Apagar el servidor: nodo gris, luces rojas en las dos puntas de su cable, el PDU falla.
+    nodo(pag, 'nsrv').click()
+    pag.get_by_role('button', name='Apagar equipo').click()
+    expect(nodo(pag, 'nsrv').locator('.nodo.apagado')).to_have_count(1)
+    expect(luces(pag, 'e4').and_(pag.locator('.luz-roja'))).to_have_count(2, timeout=10000)
+    expect(pag.locator('.propiedades')).to_contain_text('Equipo apagado')
+    pliegue = pag.locator('.lista-pdu-cabecera button.cerrar')
+    pliegue.click()                     # la lista plegada deja ver el equipo gris
+    foto(pag, '35_equipo_apagado.png')
+    pliegue.click()
+    pag.get_by_role('button', name='Disparar u1').click()
+    expect(filas.first.locator('.estado-pdu')).to_have_text('Fallido', timeout=15000)
+
+    # Encender: vuelve todo.
+    pag.get_by_role('button', name='Encender equipo').click()
+    expect(nodo(pag, 'nsrv').locator('.nodo.apagado')).to_have_count(0)
+    expect(luces(pag, 'e4').and_(pag.locator('.luz-verde'))).to_have_count(2, timeout=10000)
+    pag.get_by_role('button', name='Disparar u1').click()
+    expect(filas.first.locator('.estado-pdu')).to_have_text('Éxito', timeout=15000)

@@ -2,12 +2,12 @@ import { Handle, Position, useConnection, type Node, type NodeProps } from '@xyf
 import type { Nodo } from '../api/tipos';
 import { Icono } from './iconos';
 
-export type NodoFlujo = Node<{ nodo: Nodo; conectable: boolean; recibe: boolean; origenPdu?: boolean }, 'red'>;
+export type NodoFlujo = Node<{ nodo: Nodo; conectable: boolean; recibe: boolean; origenPdu?: boolean; apagado?: boolean }, 'red'>;
 
 // Un handle chico para arrastrar un enlace y, mientras se arrastra, todo el nodo como destino:
 // el puerto se asigna solo (el primero libre), como en Packet Tracer.
 export function NodoRed({ data, selected }: NodeProps<NodoFlujo>) {
-  const { nodo, conectable, recibe, origenPdu } = data;
+  const { nodo, conectable, recibe, origenPdu, apagado } = data;
   const conexion = useConnection();
   const ips = nodo.interfaces.flatMap((i) => [i.ip, ...(i.subinterfaces ?? []).map((x) => x.ip)]).filter(Boolean);
   const marcas = [
@@ -20,8 +20,9 @@ export function NodoRed({ data, selected }: NodeProps<NodoFlujo>) {
     nodo.servicios?.http && 'HTTP',
   ].filter(Boolean) as string[];
   return (
-    <div className={`nodo nodo-${nodo.tipo}${selected ? ' seleccionado' : ''}${recibe ? ' recibe' : ''}${origenPdu ? ' origen-pdu' : ''}`}>
+    <div className={`nodo nodo-${nodo.tipo}${selected ? ' seleccionado' : ''}${recibe ? ' recibe' : ''}${origenPdu ? ' origen-pdu' : ''}${apagado ? ' apagado' : ''}`}>
       <Icono tipo={nodo.tipo} />
+      {apagado && <span className="marca-apagado" title="Apagado" aria-label="apagado">⏻</span>}
       <div className="nodo-nombre">{nodo.nombre}</div>
       {ips.length > 0 && <div className="nodo-ip">{nodo.tipo === 'router' ? `${ips.length} IP` : ips[0]}</div>}
       {marcas.length > 0 && <div className="nodo-marcas">{marcas.map((m) => <span key={m}>{m}</span>)}</div>}

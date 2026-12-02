@@ -14,12 +14,14 @@ interface EstadoPanel {
   // Herramientas del lienzo (como la barra derecha de Packet Tracer).
   herramienta: Herramienta;
   pduOrigen: string | null;                    // PDU simple: primer clic ya hecho
+  pduComplejo: { origen: string; destino: string } | null;   // diálogo abierto
   lupa: string | null;                         // nodo inspeccionado
   escritorio: { nodo: string; app: 'ip' | 'web' } | null;
   resultados: Record<string, ResultadoPdu>;    // resultado de cada PDU en esta corrida
   luces: Record<string, LuzExtremo>;           // intf -> estado real
   setHerramienta: (h: Herramienta) => void;
   setPduOrigen: (n: string | null) => void;
+  setPduComplejo: (p: EstadoPanel['pduComplejo']) => void;
   setLupa: (n: string | null) => void;
   setEscritorio: (e: EstadoPanel['escritorio']) => void;
   setResultado: (id: string, r: ResultadoPdu) => void;
@@ -32,12 +34,14 @@ export const usePanel = create<EstadoPanel>((set) => ({
   pestana: 'eventos',
   herramienta: 'seleccionar',
   pduOrigen: null,
+  pduComplejo: null,
   lupa: null,
   escritorio: null,
   resultados: {},
   luces: {},
-  setHerramienta: (herramienta) => set({ herramienta, pduOrigen: null }),
+  setHerramienta: (herramienta) => set({ herramienta, pduOrigen: null, pduComplejo: null }),
   setPduOrigen: (pduOrigen) => set({ pduOrigen }),
+  setPduComplejo: (pduComplejo) => set({ pduComplejo }),
   setLupa: (lupa) => set({ lupa }),
   setEscritorio: (escritorio) => set({ escritorio }),
   setResultado: (id, r) => set((s) => ({ resultados: { ...s.resultados, [id]: r } })),

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useLab } from '../estado/labStore';
 import { usePanel } from '../estado/panelStore';
 import { dispararPdu, dispararTodos } from './acciones';
+import { tipoPdu } from '../estado/escenario';
 
 const ESTADO = {
   exito: { texto: 'Éxito', clase: 'ok' }, fallido: { texto: 'Fallido', clase: 'mal' },
@@ -31,13 +32,14 @@ export function ListaPdu() {
             {pdus.map((p) => {
               const r = resultados[p.id];
               return (
-                <tr key={p.id} title={r?.salida || undefined}>
+                <tr key={p.id} title={[r?.detalle, r?.salida].filter(Boolean).join('\n\n') || undefined}>
                   <td><button className="chico" disabled={!activa || r?.estado === 'en_curso'} aria-label={`Disparar ${p.id}`}
                     onClick={() => dispararPdu(p)}>▶</button></td>
-                  <td>{r ? <span className={`estado-pdu ${ESTADO[r.estado].clase}`}>{ESTADO[r.estado].texto}</span> : <span className="tenue">—</span>}</td>
+                  <td>{r ? <span className={`estado-pdu ${ESTADO[r.estado].clase}`}>{ESTADO[r.estado].texto}</span> : <span className="tenue">—</span>}
+                    {r?.detalle && r.estado !== 'exito' ? <div className="detalle-pdu">{r.detalle}</div> : null}</td>
                   <td>{nombre(p.origen)}</td>
                   <td>{nombre(p.destino)}{r?.ip ? <span className="tenue"> ({r.ip})</span> : null}</td>
-                  <td>ICMP</td>
+                  <td className="tipo-pdu">{tipoPdu(p)}</td>
                   <td className="num">{r?.hora ?? ''}</td>
                   <td><button className="cerrar" aria-label={`Borrar ${p.id}`} onClick={() => borrarPdu(p.id)}>✕</button></td>
                 </tr>

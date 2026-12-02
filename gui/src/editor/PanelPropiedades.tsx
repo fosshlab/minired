@@ -300,9 +300,36 @@ function EditarServicios({ nodo }: { nodo: Nodo }) {
   );
 }
 
+// Botón de encendido, como el del equipo físico en Packet Tracer. Apagar baja todas sus
+// interfaces (del otro lado del cable se apaga la luz); encender arranca sin tablas ARP/MAC.
+function BotonEnergia({ nodo, apagado }: { nodo: Nodo; apagado: boolean }) {
+  const avisar = useLab((s) => s.avisar);
+  const cerrarTerminal = usePanel((s) => s.cerrarTerminal);
+  const [ocupado, setOcupado] = useState(false);
+  const cambiar = async () => {
+    setOcupado(true);
+    try {
+      const r = await api.post<{ apagados: string[] }>(`/api/nodos/${nodo.id}/energia`, { encendido: apagado });
+      useLab.setState({ apagados: r.apagados });
+      if (!apagado) cerrarTerminal(nodo.id);
+    } catch (e) {
+      avisar(e instanceof ErrorApi ? e.message : String(e));
+    } finally {
+      setOcupado(false);
+    }
+  };
+  return (
+    <button className={`energia${apagado ? ' apagado' : ''}`} disabled={ocupado} onClick={cambiar}
+      title={apagado ? 'Encender: sube sus interfaces; arranca sin tabla ARP/MAC' : 'Apagar: baja todas sus interfaces'}>
+      <span aria-hidden="true">⏻</span> {apagado ? 'Encender equipo' : 'Apagar equipo'}
+    </button>
+  );
+}
+
 function NodoActivo({ nodo }: { nodo: Nodo }) {
   const abrirTerminal = usePanel((s) => s.abrirTerminal);
   const avisar = useLab((s) => s.avisar);
+  const apagado = useLab((s) => s.apagados.includes(nodo.id));
   const [destino, setDestino] = useState('');
   const [salida, setSalida] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -332,6 +359,10 @@ function NodoActivo({ nodo }: { nodo: Nodo }) {
   return (
     <div className="propiedades">
       <h3>{NOMBRE_TIPO[nodo.tipo]} {nodo.nombre}</h3>
+      <BotonEnergia nodo={nodo} apagado={apagado} />
+      {apagado ? (
+        <p className="tenue">Equipo apagado: sus interfaces están abajo y las luces de sus cables, rojas. No envía ni recibe nada; no hay terminal ni Escritorio hasta encenderlo.</p>
+      ) : <>
       {ips.map(([n, ip]) => <p key={n}><code>{n}</code> {ip}</p>)}
       {nodo.dhcp && <p>IP por DHCP</p>}
       {nodo.gateway && <p>Gateway <code>{nodo.gateway}</code></p>}
@@ -363,6 +394,7 @@ function NodoActivo({ nodo }: { nodo: Nodo }) {
           <pre className="salida">{s.salida.trim() || '(vacío)'}</pre>
         </details>
       ))}
+      </>}
     </div>
   );
 }

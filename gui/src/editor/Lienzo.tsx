@@ -14,6 +14,7 @@ import { useSimulacion } from '../estado/simulacionStore';
 import { AristaEnlace, type AristaFlujo } from './AristaEnlace';
 import { NodoRed, type NodoFlujo } from './NodoRed';
 import { ListaPdu } from './ListaPdu';
+import { DialogoPduComplejo } from './PduComplejo';
 import { Lupa } from './Lupa';
 import { confirmarYBorrar } from './PanelPropiedades';
 
@@ -21,9 +22,9 @@ const tiposNodo = { red: NodoRed, nota: NotaLienzo };
 const tiposArista = { enlace: AristaEnlace };
 
 export function Lienzo() {
-  const { nodos, enlaces, notas, marcados, enlacesCaidos, estadoRed, moverNodo, moverNota, seleccionar, marcar, conectar, agregarNodo,
+  const { nodos, enlaces, notas, marcados, enlacesCaidos, apagados, estadoRed, moverNodo, moverNota, seleccionar, marcar, conectar, agregarNodo,
     agregarNota, agregarPdu, avisar } = useLab();
-  const { herramienta, pduOrigen, setPduOrigen, setHerramienta, setLupa } = usePanel();
+  const { herramienta, pduOrigen, setPduOrigen, setHerramienta, setLupa, setPduComplejo } = usePanel();
   const seleccionando = herramienta === 'seleccionar';
   const paso = useSimulacion((s) => (s.activo && s.cursor >= 0 ? s.pasos[s.cursor] : null));
   const t = useSimulacion((s) => s.t);
@@ -39,12 +40,12 @@ export function Lienzo() {
     ...nodos.map((n): NodoFlujo => ({
       id: n.id, type: 'red', position: { x: n.x, y: n.y },
       selected: marcados.nodos.includes(n.id),
-      data: { nodo: n, conectable: diseno && seleccionando, recibe: receptores.has(n.id), origenPdu: pduOrigen === n.id },
+      data: { nodo: n, conectable: diseno && seleccionando, recibe: receptores.has(n.id), origenPdu: pduOrigen === n.id, apagado: apagados.includes(n.id) },
     })),
     ...notas.map((n): NotaFlujo => ({
       id: n.id, type: 'nota', position: { x: n.x, y: n.y }, selected: marcados.nodos.includes(n.id), data: { nota: n },
     })),
-  ], [nodos, notas, marcados, diseno, receptores, pduOrigen, seleccionando]);
+  ], [nodos, notas, marcados, diseno, receptores, pduOrigen, seleccionando, apagados]);
 
   const edges: AristaFlujo[] = useMemo(() => enlaces.map((e) => ({
     id: e.id, type: 'enlace', source: e.a.nodo, target: e.b.nodo, sourceHandle: 's', targetHandle: 't',
@@ -108,11 +109,17 @@ export function Lienzo() {
     if (n.type !== 'red') return;
     const lab = useLab.getState();
     const nodo = lab.nodos.find((x) => x.id === n.id);
-    if (herramienta === 'pdu') {
+    if (herramienta === 'pdu' || herramienta === 'pdu-complejo') {
       const motivo = motivoNoExtremo(nodo);
       if (motivo) { avisar(motivo); return; }
       if (!pduOrigen) { setPduOrigen(n.id); return; }
       if (pduOrigen === n.id) { setPduOrigen(null); return; }
+      if (herramienta === 'pdu-complejo') {
+        // Como el "Complex PDU" de PT: con origen y destino elegidos, se completan los campos.
+        setPduComplejo({ origen: pduOrigen, destino: n.id });
+        setPduOrigen(null);
+        return;
+      }
       const pdu = agregarPdu(pduOrigen, n.id);
       setPduOrigen(null);
       if (lab.estadoRed === 'activa') dispararPdu(pdu);
@@ -130,7 +137,7 @@ export function Lienzo() {
       setHerramienta('seleccionar');
       return;
     }
-    if (herramienta === 'pdu') setPduOrigen(null);
+    if (herramienta === 'pdu' || herramienta === 'pdu-complejo') setPduOrigen(null);
     seleccionar(null);
   };
 
@@ -190,10 +197,16 @@ export function Lienzo() {
           {pduOrigen ? 'PDU simple: ahora hacé clic en el equipo de DESTINO.' : 'PDU simple: hacé clic en el equipo de ORIGEN.'} Esc para salir.
         </div>
       )}
+      {herramienta === 'pdu-complejo' && (
+        <div className="aviso-herramienta">
+          {pduOrigen ? 'PDU complejo: ahora hacé clic en el equipo de DESTINO.' : 'PDU complejo: hacé clic en el equipo de ORIGEN.'} Esc para salir.
+        </div>
+      )}
       {herramienta === 'lupa' && <div className="aviso-herramienta">Lupa: hacé clic en un equipo para ver sus tablas. Esc para salir.</div>}
       {herramienta === 'nota' && <div className="aviso-herramienta">Nota: hacé clic en el lugar del lienzo donde va la nota.</div>}
       <ListaPdu />
       <Lupa />
+      <DialogoPduComplejo />
     </div>
   );
 }

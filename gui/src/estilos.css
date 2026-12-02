@@ -264,3 +264,14 @@ button.chico { font-size: 12px; padding: 2px 8px; margin: 0 0 8px; }
 
 /* Con la red en marcha no se conecta: el punto verde se oculta para no confundirlo con una luz de puerto. */
 .nodo .asa.oculta { opacity: 0; pointer-events: none; }
+
+/* PDU complejo y encendido de equipos */
+.dialogo-pdu { width: min(460px, 94vw); }
+.dialogo-pdu .sugeridos { flex-wrap: wrap; gap: 4px; }
+.lista-pdu .tipo-pdu { white-space: nowrap; }
+.detalle-pdu { font-size: 11px; color: var(--tenue); max-width: 260px; white-space: normal; }
+.nodo.apagado { filter: grayscale(1); opacity: 0.55; }
+.nodo .marca-apagado { position: absolute; top: -6px; right: -6px; background: var(--peligro); color: #fff; border-radius: 50%; width: 18px; height: 18px; font-size: 12px; line-height: 18px; text-align: center; }
+button.energia { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+button.energia.apagado { background: var(--ok); color: #fff; border-color: var(--ok); }
+.nodo { position: relative; }

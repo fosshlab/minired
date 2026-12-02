@@ -65,7 +65,19 @@ export interface Enlace {
 }
 
 // PDU simple del escenario (como en Packet Tracer): un ping de origen a destino.
-export interface PduSimple {
+export type ProtocoloPdu = 'icmp' | 'tcp' | 'udp';
+
+// PDU del escenario. Sin protocolo es el PDU simple (un ping); con protocolo, puerto o campos
+// de IP es el PDU complejo.
+export interface OpcionesPdu {
+  protocolo?: ProtocoloPdu;
+  puerto?: number | null;     // destino, TCP/UDP
+  ttl?: number | null;
+  tamano?: number | null;     // bytes de datos ICMP
+  cantidad?: number;          // ecos ICMP
+}
+
+export interface PduSimple extends OpcionesPdu {
   id: string;
   origen: string;
   destino: string;
@@ -91,6 +103,7 @@ export interface ResultadoPdu {
   ip?: string;
   hora: string;          // hh:mm:ss local
   salida: string;
+  detalle?: string;      // qué respondió la red, explicado (SYN-ACK, RST, TTL agotado…)
 }
 
 export interface LuzExtremo {
@@ -181,7 +194,7 @@ export interface DetalleCapas {
 export type Evento =
   | { tipo: 'estado'; estado: EstadoRed; error: string | null;
       enlaces: Record<string, { a: string; b: string }> | null; captura: EstadoCaptura | null;
-      enlaces_caidos?: string[] }
+      enlaces_caidos?: string[]; apagados?: string[] }
   | { tipo: 'observaciones'; items: Observacion[]; reinicio?: boolean; descartadas_vista?: number }
   | ({ tipo: 'captura'; reinicio?: boolean } & EstadoCaptura)
   | { tipo: 'aviso'; texto: string; perdidos: number };

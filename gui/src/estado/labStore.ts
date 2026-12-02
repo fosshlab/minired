@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Enlace, EstadoCaptura, EstadoRed, Interfaz, Lab, Nodo, Nota, PduSimple, TipoNodo } from '../api/tipos';
+import type { Enlace, EstadoCaptura, EstadoRed, Interfaz, Lab, Nodo, Nota, OpcionesPdu, PduSimple, TipoNodo } from '../api/tipos';
 import { nuevaNota, nuevoPdu, pdusSin } from './escenario';
 import { ejemplo3Pc } from './ejemplos';
 export { EJEMPLOS, ejemplo3Pc } from './ejemplos';
@@ -30,6 +30,7 @@ interface EstadoLab {
   marcados: Marcados;
   estadoRed: EstadoRed;
   enlacesCaidos: string[];      // bajados con "Bajar enlace" (los informa el servidor)
+  apagados: string[];           // equipos apagados con la red activa (los informa el servidor)
   cargas: number;               // sube con cada laboratorio cargado: el lienzo vuelve a encuadrar
   errorRed: string | null;
   captura: EstadoCaptura | null;
@@ -49,7 +50,7 @@ interface EstadoLab {
   cargar: (lab: Lab) => void;
   lab: () => Lab;
   avisar: (texto: string, tipo?: 'error' | 'info', detalles?: string[]) => void;
-  agregarPdu: (origen: string, destino: string) => PduSimple;
+  agregarPdu: (origen: string, destino: string, opciones?: OpcionesPdu) => PduSimple;
   borrarPdu: (id: string) => void;
   agregarNota: (x: number, y: number) => string;
   moverNota: (id: string, x: number, y: number) => void;
@@ -117,6 +118,7 @@ export const useLab = create<EstadoLab>((set, get) => ({
   marcados: NINGUNO,
   estadoRed: 'diseño',
   enlacesCaidos: [],
+  apagados: [],
   cargas: 0,
   errorRed: null,
   captura: null,
@@ -213,8 +215,8 @@ export const useLab = create<EstadoLab>((set, get) => ({
     return { version: 1, nodos, enlaces, ...(pdus.length ? { pdus } : {}), ...(notas.length ? { notas } : {}) };
   },
 
-  agregarPdu: (origen, destino) => {
-    const pdu = nuevoPdu(get().pdus, origen, destino);
+  agregarPdu: (origen, destino, opciones) => {
+    const pdu = nuevoPdu(get().pdus, origen, destino, opciones);
     set((s) => ({ pdus: [...s.pdus, pdu] }));
     return pdu;
   },
