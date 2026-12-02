@@ -33,9 +33,10 @@ con root que también verifica que no quedan restos:
 - Servidor con DHCP y DNS (dnsmasq) y HTTP; PC que piden IP por DHCP.
 - NAT (PAT) y ACL de entrada con nftables, con contadores visibles.
 
-Herramientas al estilo Packet Tracer: **PDU simple** (clic en origen y destino envía un ping) con
-la lista de **escenario** (Disparar, Éxito/Fallido) que se guarda con el laboratorio; **luces de
-enlace** con el estado real de cada puerto; **Escritorio** de cada PC (Configuración IP en vivo,
+Herramientas al estilo Packet Tracer: **PDU simple** (clic en origen y destino envía un ping) y
+**PDU complejo** (ICMP con TTL y tamaño, o TCP/UDP a un puerto: SYN-ACK, RST, puerto inalcanzable,
+TTL agotado) con la lista de **escenario** (Disparar, Éxito/Fallido) que se guarda con el laboratorio; **luces de
+enlace** con el estado real de cada puerto; **encender y apagar equipos**; **Escritorio** de cada PC (Configuración IP en vivo,
 Símbolo del sistema y Navegador web); **lupa** con las tablas ARP, MAC y de rutas; **notas** en el
 lienzo; y vista de simulación **Simple** (modelo OSI con las decisiones explicadas) o **Avanzada**
 (estilo Wireshark).

@@ -63,6 +63,7 @@ En la paleta, arriba de los equipos (Esc vuelve a Seleccionar):
 |---|---|
 | ↖ Seleccionar | Elegir, mover, conectar, rectángulo de selección. |
 | ✉ PDU simple | Clic en el equipo de origen y en el de destino: se agrega al **escenario** (abajo a la derecha) y, con la red iniciada, se envía un ping real. La IP del destino se resuelve en vivo (también la que dio un DHCP). Cada PDU se puede volver a disparar; muestra Éxito o Fallido y la hora. Con la simulación activa, sus paquetes se ven paso a paso. |
+| ✉⚙ PDU complejo | Igual que el simple, pero al elegir el destino se abre un diálogo: **ICMP** (TTL, tamaño, cantidad), **TCP** o **UDP** a un puerto (sugeridos: 80 HTTP, 53 DNS y dos cerrados). El tráfico es real y sale del origen: TCP muestra SYN-ACK (Éxito), RST o nada (filtrado); UDP, la respuesta o el ICMP "puerto inalcanzable"; con un TTL chico, qué router lo descartó. El escenario muestra el tipo (`TCP 80`, `ICMP · TTL 1`) y la explicación del resultado. |
 | 🔍 Lupa | Clic en un equipo (red iniciada): tabla MAC de un switch, tablas ARP y de rutas de PC, servidores y routers, leídas en ese momento. |
 | 📝 Nota | Clic en el lienzo: nota de texto (consignas). Se edita en el panel derecho. |
 
@@ -70,11 +71,18 @@ En la paleta, arriba de los equipos (Esc vuelve a Seleccionar):
 interfaz (verde arriba, roja abajo; ámbar mientras la red arranca). También refleja lo que se haga
 en la terminal, por ejemplo `ip link set dev pc1-eth0 down`.
 
+**Encender y apagar** (red iniciada): el botón ⏻ del panel de cualquier equipo, también un switch.
+Apagado, todas sus interfaces quedan abajo: las luces de los dos extremos de sus cables se ponen
+rojas, el equipo se ve gris, no envía ni recibe PDU y no abre terminal ni Escritorio. Al encenderlo
+suben sus interfaces (menos las de un enlace bajado a mano) y arranca sin tabla ARP o MAC, como
+recién prendido. No cambia el diseño guardado.
+
 **Escritorio** (PC y servidores, red iniciada): *Configuración IP* (estática o DHCP, aplicada en
 vivo; por defecto también se guarda en el diseño), *Símbolo del sistema* (la terminal) y *Navegador
 web* (pide la página por HTTP desde la PC y la muestra sin scripts).
 
-PDU del escenario y notas se guardan en el JSON del laboratorio (`pdus`, `notas`).
+PDU del escenario y notas se guardan en el JSON del laboratorio (`pdus`, `notas`). Un PDU complejo
+agrega `protocolo`, `puerto`, `ttl`, `tamano` y `cantidad`.
 
 ## Pruebas
 
