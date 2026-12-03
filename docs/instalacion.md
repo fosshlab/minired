@@ -12,7 +12,7 @@ Linux (probado en **Ubuntu 24.04**) con:
 - para las prácticas de servicios y ruteo: `apt install frr dnsmasq-base nftables busybox curl`
   (no hace falta activar esos servicios en el sistema: minired lanza sus propias instancias dentro
   de cada equipo);
-- Python 3.10 o posterior y, para compilar la interfaz, Node.js 18 o posterior.
+- Python 3.11 o posterior y, para compilar la interfaz, Node.js 18 o posterior.
 
 ## Instalar y correr
 

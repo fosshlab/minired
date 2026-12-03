@@ -8,7 +8,7 @@ version = "0.3.0"
 description = "Capa educativa sobre Mininet: editor web de redes y modo simulación con tráfico real"
 readme = "README.md"
 license = { text = "BSD-3-Clause" }
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 # Mininet (fork mendezgarabetti/mininet 2.3.1b4+edu.1) es un requisito externo:
 # se instala desde su repositorio, no desde PyPI. tcpdump y tshark son binarios del sistema.
 dependencies = [

@@ -55,7 +55,7 @@ Uma VM ou máquina Linux dedicada (testado no Ubuntu 24.04) com:
 
 - o fork do Mininet instalado, Open vSwitch, tcpdump, tshark e ethtool;
 - para a etapa 3: FRRouting (`frr`), dnsmasq, nftables, busybox e curl;
-- Python 3.10 ou posterior e, para compilar a interface, Node.js 18 ou posterior.
+- Python 3.11 ou posterior e, para compilar a interface, Node.js 18 ou posterior.
 
 O minired precisa de root (cria namespaces, veth e bridges): use-o em uma VM de laboratório, não no
 seu computador de trabalho.
