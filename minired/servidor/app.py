@@ -2,14 +2,14 @@
 
 import asyncio
 import contextlib
-import io
 import json
 import os
+import tempfile
 from ipaddress import IPv4Address, IPv4Interface
 from typing import Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 from ..captura.disector import ErrorDisector
@@ -21,12 +21,19 @@ from .seguridad import (CABECERAS_SEGURIDAD, SUBPROTOCOLO, MiddlewareSeguridad,
 
 DIST = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'gui', 'dist')
 
+# Cuerpo máximo de un pedido: un laboratorio completo ocupa unas decenas de KB.
+MAX_CUERPO = 1 << 20
+# Entrada de una terminal esperando que el proceso la lea. Si se llena (un proceso que no lee
+# stdin y un pegado grande), lo que sigue se descarta con un aviso en la misma terminal.
+MAX_ENTRADA_PTY = 64 * 1024
+
 MENSAJES = {
     'string_pattern_mismatch': N_('formato inválido'),
     'ip_v4_interface': N_('no es una IPv4 con prefijo válida'),
     'ip_v4_address': N_('no es una dirección IPv4 válida'),
     'ip_v4_network': N_('no es una red IPv4 válida (por ejemplo 10.1.0.0/24, sin bits de host)'),
     'greater_than_equal': N_('valor demasiado chico'),
+    'finite_number': N_('no es un número finito'),
     'less_than_equal': N_('valor demasiado grande'),
     'int_parsing': N_('no es un número entero'),
     'bool_parsing': N_('no es sí/no'),
@@ -142,7 +149,11 @@ def crear_app(controlador, config):
     @app.middleware('http')
     async def cabeceras(request: Request, call_next):
         fijar(request.headers.get('x-idioma'))  # es, en o pt; lo demás se ignora
-        resp = await call_next(request)
+        if _largo_declarado(request) > MAX_CUERPO:
+            # Antes de leer nada: un cuerpo gigante no llega a memoria.
+            resp = JSONResponse({'detalle': t('el pedido es demasiado grande')}, status_code=413)
+        else:
+            resp = await call_next(request)
         for k, v in CABECERAS_SEGURIDAD.items():
             resp.headers.setdefault(k, v)
         resp.headers.setdefault('Content-Security-Policy', politica_contenido(config))
@@ -163,14 +174,24 @@ def crear_app(controlador, config):
         return controlador.lab.model_dump(mode='json')
 
     async def _leer_lab(request):
+        # Sin Content-Length (chunked) el middleware no lo puede ver: se corta al leer.
+        cuerpo = bytearray()
+        async for trozo in request.stream():
+            cuerpo += trozo
+            if len(cuerpo) > MAX_CUERPO:
+                raise HTTPException(413, t('el pedido es demasiado grande'))
         try:
-            datos = await request.json()
+            datos = json.loads(bytes(cuerpo))
         except (json.JSONDecodeError, UnicodeDecodeError):
             raise HTTPException(400, t('el cuerpo no es JSON')) from None
+        except RecursionError:
+            raise HTTPException(400, t('el JSON tiene demasiados niveles de anidamiento')) from None
         try:
             return Lab.model_validate(datos), []
         except ValidationError as exc:
             return None, errores_en_espanol(exc, datos)
+        except RecursionError:
+            raise HTTPException(400, t('el JSON tiene demasiados niveles de anidamiento')) from None
 
     @app.post('/api/lab/validar')
     async def validar(request: Request):
@@ -325,10 +346,33 @@ def crear_app(controlador, config):
     @app.get('/api/captura/pcap')
     async def pcap():
         sesion = _sesion()
-        buf = io.BytesIO()
-        await asyncio.to_thread(sesion.escribir_pcapng, buf)
-        return Response(buf.getvalue(), media_type='application/octet-stream',
-                        headers={'Content-Disposition': 'attachment; filename="minired-captura.pcapng"'})
+
+        def armar():
+            # Archivo temporal anónimo (sin nombre en disco): se libera al cerrarlo, aunque el
+            # cliente corte la descarga o el proceso termine. Así la RAM no crece con la captura.
+            f = tempfile.TemporaryFile(dir=sesion.directorio)
+            try:
+                sesion.escribir_pcapng(f)
+                largo = f.tell()
+                f.seek(0)
+            except BaseException:
+                f.close()
+                raise
+            return f, largo
+
+        f, largo = await asyncio.to_thread(armar)
+
+        def trozos():
+            with f:
+                while True:
+                    datos = f.read(1 << 16)
+                    if not datos:
+                        return
+                    yield datos
+
+        return StreamingResponse(trozos(), media_type='application/octet-stream',
+                                 headers={'Content-Disposition': 'attachment; filename="minired-captura.pcapng"',
+                                          'Content-Length': str(largo)})
 
     # --- WebSocket ---------------------------------------------------------
 
@@ -400,32 +444,108 @@ def crear_app(controlador, config):
     return app
 
 
+def _largo_declarado(request):
+    try:
+        return int(request.headers.get('content-length') or 0)
+    except ValueError:
+        return MAX_CUERPO + 1
+
+
 async def _puente_pty(ws, controlador, terminal):
+    """Une el WebSocket con el PTY sin bloquear nunca el event loop.
+
+    Lectura y escritura del fd (no bloqueante) las atiende el loop con add_reader/add_writer.
+    La entrada se encola y se escribe cuando el PTY la acepta; si un proceso no lee stdin
+    (ping, sleep) la cola se llena y lo que llega después se descarta con un aviso. Se eligió
+    descartar en lugar de dejar de leer el WS porque así el puente sigue atendiendo el resize
+    y el cierre del navegador, y la memoria queda acotada sin depender del cliente.
+    """
     loop = asyncio.get_running_loop()
-    salida = asyncio.Queue(256)
+    fd = terminal.maestro
+    salida = asyncio.Queue()        # acotada a mano (MAX_SALIDA) para que el b'' final siempre entre
+    MAX_SALIDA = 256
+    entrada = bytearray()
+    estado = {'leyendo': False, 'escribiendo': False, 'reanudar': False, 'avisado': False}
 
     def legible():
-        if salida.full():
-            loop.remove_reader(terminal.maestro)      # contrapresión: se reanuda al vaciar
-            salida.reanudar = True
+        if salida.qsize() >= MAX_SALIDA:
+            quitar_lector()                           # contrapresión: se reanuda al vaciar
+            estado['reanudar'] = True
             return
         try:
-            datos = os.read(terminal.maestro, 65536)
+            datos = os.read(fd, 65536)
+        except BlockingIOError:
+            return
         except OSError:                               # EIO: bash terminó y se cerró el esclavo
             datos = b''
         if not datos:
-            loop.remove_reader(terminal.maestro)
+            quitar_lector()
         salida.put_nowait(datos)
 
-    salida.reanudar = False
-    loop.add_reader(terminal.maestro, legible)
+    def escribible():
+        try:
+            n = os.write(fd, entrada)
+        except BlockingIOError:
+            return
+        except OSError:                               # bash terminó: lo pendiente ya no va
+            entrada.clear()
+            n = 0
+        del entrada[:n]
+        if not entrada:
+            quitar_escritor()
+            estado['avisado'] = False
+
+    def poner_lector():
+        if not estado['leyendo'] and not terminal.cerrada:
+            loop.add_reader(fd, legible)
+            estado['leyendo'] = True
+
+    def quitar_lector():
+        if estado['leyendo']:
+            loop.remove_reader(fd)
+            estado['leyendo'] = False
+
+    def quitar_escritor():
+        if estado['escribiendo']:
+            loop.remove_writer(fd)
+            estado['escribiendo'] = False
+
+    def escribir(datos):
+        if terminal.cerrada:
+            return
+        if len(entrada) + len(datos) > MAX_ENTRADA_PTY:
+            if not estado['avisado']:
+                estado['avisado'] = True
+                aviso = '\r\n[minired: %s]\r\n' % t('la terminal no está leyendo lo que escribís: '
+                                                      'se descartó la entrada')
+                salida.put_nowait(aviso.encode())
+            return
+        entrada.extend(datos)
+        if not estado['escribiendo']:
+            escribible()                              # casi siempre entra de una
+            if entrada and not terminal.cerrada:
+                loop.add_writer(fd, escribible)
+                estado['escribiendo'] = True
+
+    def desconectar():
+        """Terminal.cerrar() lo llama antes de cerrar el fd (también al detener la red)."""
+        quitar_lector()
+        quitar_escritor()
+        entrada.clear()
+        salida.put_nowait(b'')                        # hacia_navegador cierra el WS
+
+    terminal.al_cerrar = desconectar
+    if terminal.cerrada:                              # la red se detuvo mientras se abría
+        await ws.close(1000, t('terminal cerrada'))
+        return
+    poner_lector()
 
     async def hacia_navegador():
         while True:
             datos = await salida.get()
-            if salida.reanudar and salida.qsize() < 128:
-                salida.reanudar = False
-                loop.add_reader(terminal.maestro, legible)
+            if estado['reanudar'] and salida.qsize() < MAX_SALIDA // 2:
+                estado['reanudar'] = False
+                poner_lector()
             if not datos:
                 await ws.close(1000, t('terminal cerrada'))
                 return
@@ -438,7 +558,7 @@ async def _puente_pty(ws, controlador, terminal):
             if msg['type'] == 'websocket.disconnect':
                 break
             if msg.get('bytes') is not None:
-                os.write(terminal.maestro, msg['bytes'])
+                escribir(msg['bytes'])
             elif msg.get('text') is not None:
                 try:
                     ctl = json.loads(msg['text'])
@@ -450,7 +570,6 @@ async def _puente_pty(ws, controlador, terminal):
         pass
     finally:
         tarea.cancel()
-        with contextlib.suppress(Exception):
-            loop.remove_reader(terminal.maestro)
-        controlador.cerrar_terminal(terminal)
-
+        quitar_lector()
+        quitar_escritor()
+        await controlador.cerrar_terminal(terminal)

@@ -31,10 +31,11 @@ def pcap_de_un_paquete(ts_ns, largo_original, datos):
 
 
 def _sin_privilegios():
+    """Como root, tshark corre como nobody/nogroup y sin grupos suplementarios. Lo hace el propio
+    subprocess (sin preexec_fn, que no es seguro en un proceso con hilos)."""
     if os.geteuid() == 0:
-        os.setgroups([])
-        os.setgid(65534)
-        os.setuid(65534)
+        return {'user': 65534, 'group': 65534, 'extra_groups': []}
+    return {}
 
 
 def disecar(ts_ns, largo_original, datos, tshark=None, timeout=15):
@@ -44,7 +45,7 @@ def disecar(ts_ns, largo_original, datos, tshark=None, timeout=15):
     try:
         p = subprocess.run([tshark, '-n', '-r', '-', '-T', 'pdml'],
                            input=pcap_de_un_paquete(ts_ns, largo_original, datos),
-                           capture_output=True, timeout=timeout, preexec_fn=_sin_privilegios,
+                           capture_output=True, timeout=timeout, **_sin_privilegios(),
                            cwd='/', env={'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8'})
     except subprocess.TimeoutExpired:
         raise ErrorDisector(t('tshark tardó demasiado')) from None

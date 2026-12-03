@@ -8,6 +8,19 @@ from . import __version__
 from .i18n import fijar_por_defecto, t
 
 
+def escribir_token(ruta, token):
+    """Corre como root: no sigue enlaces simbólicos ni hereda los permisos de un archivo que ya
+    estaba (por ejemplo, /tmp/token creado antes por otro usuario con 0644)."""
+    try:
+        os.unlink(ruta)               # si es un enlace, se borra el enlace y no su destino
+    except FileNotFoundError:
+        pass
+    fd = os.open(ruta, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w') as f:
+        os.fchmod(fd, 0o600)          # el modo de os.open pasa por la umask
+        f.write(token)
+
+
 def main(argv=None):
     fijar_por_defecto(os.environ.get('MINIRED_IDIOMA') or os.environ.get('LANG'))
     parser = argparse.ArgumentParser(prog='minired', description=t('Capa educativa sobre Mininet'))
@@ -38,9 +51,11 @@ def main(argv=None):
 
     config = Config(puerto=args.puerto, token=nuevo_token(), origenes_extra=args.origen_extra)
     if args.token_archivo:
-        fd = os.open(args.token_archivo, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, 'w') as f:
-            f.write(config.token)
+        try:
+            escribir_token(args.token_archivo, config.token)
+        except OSError as exc:
+            print(t('no se pudo escribir el token en %s: %s') % (args.token_archivo, exc), file=sys.stderr)
+            return 1
     os.umask(0o077)
     app = crear_app(Controlador(RedMininet, args.capturas), config)
     print(t('\n  minired %s\n  Abrí en el navegador de esta máquina:\n\n    http://127.0.0.1:%d/#token=%s\n')

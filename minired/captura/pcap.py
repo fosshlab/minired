@@ -36,6 +36,7 @@ class LectorIncremental:
         self._factor = None
         self.linktype = None
         self._n = 0
+        self.consumidos = 0             # bytes del flujo que forman la cabecera y registros completos
 
     def alimentar(self, trozo):
         self._buf += trozo
@@ -45,6 +46,7 @@ class LectorIncremental:
                 return salida
             self._cabecera(bytes(self._buf[:24]))
             del self._buf[:24]
+            self.consumidos += 24
         while len(self._buf) >= 16:
             sec, frac, incl, orig = struct.unpack(self._endian + 'IIII', self._buf[:16])
             if incl > 262144 + 64:
@@ -53,6 +55,7 @@ class LectorIncremental:
                 break
             datos = bytes(self._buf[16:16 + incl])
             del self._buf[:16 + incl]
+            self.consumidos += 16 + incl
             self._n += 1
             salida.append(Registro(self._n, sec * 1_000_000_000 + frac * self._factor, orig, datos))
         return salida
@@ -68,10 +71,19 @@ class LectorIncremental:
         raise ErrorPcap('no es un archivo pcap')
 
 
-def leer_archivo(ruta):
+def leer_registros(ruta, trozo=1 << 20):
+    """Registros del archivo de a uno, leyendo de a trozos: la memoria no depende del tamaño."""
     lector = LectorIncremental()
     with open(ruta, 'rb') as f:
-        return lector.alimentar(f.read())
+        while True:
+            datos = f.read(trozo)
+            if not datos:
+                return
+            yield from lector.alimentar(datos)
+
+
+def leer_archivo(ruta):
+    return list(leer_registros(ruta))
 
 
 # --- PCAPng -----------------------------------------------------------------

@@ -31,6 +31,8 @@ DHCP_TIPOS = {1: 'DISCOVER', 2: 'OFFER', 3: 'REQUEST', 4: 'DECLINE', 5: 'ACK', 6
 ICMP_TIPOS = {0: N_('respuesta de eco'), 3: N_('destino inalcanzable'), 8: N_('solicitud de eco'), 11: N_('TTL excedido')}
 ACCIONES_ACL = (N_('permitir'), N_('denegar'))  # se traducen al mostrarlas
 VENTANA_RESPUESTA_NS = 2_000_000_000
+# Para hallar la conexión NAT de una respuesta descartada: el mínimo de conntrack para ICMP y UDP es 30 s.
+VENTANA_CONNTRACK_NS = 30_000_000_000
 
 
 def _ip(texto):
@@ -38,6 +40,14 @@ def _ip(texto):
         return IPv4Address(texto)
     except ValueError:
         return None
+
+
+def _eco_responde(respuesta, solicitud):
+    """True si respuesta es la respuesta de eco a esa solicitud: mismo ident y seq, par de IP invertido."""
+    ri, si = respuesta.get('icmp', {}), solicitud.get('icmp', {})
+    rip, sip = respuesta.get('ip', {}), solicitud.get('ip', {})
+    return ri.get('tipo') == 0 and si.get('tipo') == 8 and ri.get('ident') == si.get('ident') \
+        and ri.get('seq') == si.get('seq') and rip.get('src') == sip.get('dst') and rip.get('dst') == sip.get('src')
 
 
 def capas(resumen, intf, describir_mac):
@@ -304,16 +314,28 @@ class Interprete:
                     CONFIGURACION)
             return 'entregado'
         destino = ip['dst']
+        puerto = None
         if self._es_mia(r, ip['dst']):
-            if not hijos:
+            nat = self._conexion_nat(o, hijos)
+            if nat is None:
                 self._d(d, 3, t('La IP destino %s es suya: el paquete es para el router.') % ip['dst'], OBSERVADO)
+                # nftables aplica la ACL de entrada también en el gancho input (tráfico para el propio router).
+                if self._acl(o, entrada, d):
+                    self._d(d, 3, t('La ACL de entrada también filtra el tráfico dirigido al propio router '
+                                    '(gancho input de nftables): el paquete no llega a sus procesos.'), CONFIGURACION)
+                    return 'descartado'
                 return self._entregar(o, d)
             # Respuesta a una conexión que el NAT tradujo: conntrack la reconoce y la reenvía.
-            destino = hijos[0].resumen.get('ip', {}).get('dst', destino)
-            self._d(d, 3, t('La IP destino %s es suya, pero es la respuesta a una conexión traducida por NAT: '
-                    'conntrack sabe que en realidad va a %s.') % (ip['dst'], destino), OBSERVADO)
+            destino, puerto, salida_nat = nat
+            if hijos:
+                self._d(d, 3, t('La IP destino %s es suya, pero es la respuesta a una conexión traducida por NAT: '
+                        'conntrack sabe que en realidad va a %s.') % (ip['dst'], destino), OBSERVADO)
+            else:
+                self._d(d, 3, t('La IP destino %s es suya, pero responde a la conexión que el NAT tradujo en el '
+                                'paquete %s: conntrack sabe que en realidad va a %s.')
+                        % (ip['dst'], salida_nat.paquete, destino), OBSERVADO)
         # Reenvío
-        denegado = self._acl(o, entrada, d)
+        denegado = self._acl(o, entrada, d, destino, puerto)
         if denegado:
             if not hijos:
                 self._d(d, 3, t('No se observó la salida: el paquete se descartó.'), OBSERVADO)
@@ -364,15 +386,59 @@ class Interprete:
                    self.describir_mac(heth.get('src', '')), self.describir_mac(heth.get('dst', ''))), OBSERVADO)
         return resultado
 
-    def _acl(self, o, entrada, d):
-        """Evalúa la ACL de entrada del puerto (configuración). Devuelve True si descarta."""
+    def _conexion_nat(self, o, hijos):
+        """Si o es la respuesta a una conexión que el router tradujo, (destino real, puerto real, paquete).
+
+        Con hijos, el destino real se observa a la salida. Sin hijos (la respuesta no salió), se busca
+        el paquete que el router tradujo hacia afuera con el par de IP invertido y el mismo
+        identificador ICMP o los puertos invertidos. Devuelve None si el paquete es para el router.
+        """
+        if hijos:
+            h = hijos[0].resumen
+            return (h.get('ip', {}).get('dst', o.resumen['ip']['dst']),
+                    h.get('tcp', h.get('udp', {})).get('dport'), hijos[0])
+        res = o.resumen
+        ip = res['ip']
+        for p in reversed(self.obs):
+            if p.nodo != o.nodo or p.ts_ns >= o.ts_ns or o.ts_ns - p.ts_ns > VENTANA_CONNTRACK_NS:
+                continue
+            for h in self.hijos.get(p.id, []):
+                hr = h.resumen
+                hip = hr.get('ip', {})
+                if hip.get('src') != ip['dst'] or hip.get('dst') != ip['src'] or hip.get('proto') != ip['proto'] \
+                        or p.resumen['ip']['src'] == hip.get('src'):
+                    continue
+                if 'icmp' in res:
+                    coincide = res['icmp'].get('tipo') == 0 and hr.get('icmp', {}).get('tipo') == 8 \
+                        and hr['icmp'].get('ident') == res['icmp'].get('ident')
+                    puerto = None
+                else:
+                    l4, hl4 = res.get('tcp', res.get('udp')), hr.get('tcp', hr.get('udp'))
+                    coincide = bool(l4 and hl4) and l4['sport'] == hl4['dport'] and l4['dport'] == hl4['sport']
+                    pl4 = p.resumen.get('tcp', p.resumen.get('udp', {}))
+                    puerto = pl4.get('sport')
+                if coincide:
+                    return p.resumen['ip']['src'], puerto, h
+        return None
+
+    def _acl(self, o, entrada, d, destino=None, puerto=None):
+        """Evalúa la ACL de entrada del puerto (configuración). Devuelve True si descarta.
+
+        destino y puerto: los des-traducidos por conntrack, si el paquete responde a una conexión con NAT.
+        """
         nodo = self.nodos[o.nodo]
         cfg = self._config_puerto(o.nodo, o.intf)
         if cfg is None or not cfg.acl_entrada:
             return False
-        ip = o.resumen['ip']
+        ip = dict(o.resumen['ip'])
         proto = {1: 'icmp', 6: 'tcp', 17: 'udp'}.get(ip['proto'])
-        puerto = o.resumen.get('tcp', o.resumen.get('udp', {})).get('dport')
+        observado = o.resumen.get('tcp', o.resumen.get('udp', {})).get('dport')
+        if destino is not None and destino != ip['dst']:
+            # conntrack deshace el NAT en prerouting, antes del gancho forward donde corre la ACL.
+            self._d(d, 3, t('conntrack ya deshizo la traducción antes de filtrar: la ACL de entrada evalúa '
+                            'el destino %s, no %s.') % (destino, ip['dst']), INFERIDO)
+            ip['dst'] = destino
+        puerto = puerto if puerto is not None else observado
         for n, regla in enumerate(cfg.acl_entrada, start=1):
             if regla.protocolo != 'ip' and regla.protocolo != proto:
                 continue
@@ -431,8 +497,8 @@ class Interprete:
         if 'icmp' in res:
             tipo = res['icmp']['tipo']
             if tipo == 8:
-                rta = self._posterior(o, lambda p: p.emisor == n and p.resumen.get('icmp', {}).get('tipo') == 0
-                                      and p.resumen.get('icmp', {}).get('seq') == res['icmp'].get('seq'))
+                # Se empareja por identificador, secuencia y par de IP: varias PC pueden usar el mismo seq.
+                rta = self._posterior(o, lambda p: p.emisor == n and _eco_responde(p.resumen, res))
                 self._d(d, 3, t('Solicitud de eco para él: responde con una respuesta de eco%s.')
                         % (t(' (paquete %s)') % rta.paquete if rta else t(' (no se observó la respuesta)')),
                         OBSERVADO)
@@ -490,7 +556,7 @@ class Interprete:
         if a['op'] == 1:
             if self._es_mia(n, a['tpa']):
                 rta = self._posterior(o, lambda p: p.emisor == n and p.resumen.get('arp', {}).get('op') == 2
-                                      and p.resumen['arp']['spa'] == a['tpa'])
+                                      and p.resumen['arp']['spa'] == a['tpa'] and p.resumen['arp']['tpa'] == a['spa'])
                 self._d(d, 2, t('Preguntan por su IP %s: anota %s → %s y responde con su MAC%s.')
                         % (a['tpa'], a['spa'], a['sha'], t(' (paquete %s)') % rta.paquete if rta else t(' (no se observó la respuesta)')),
                         OBSERVADO)
@@ -550,11 +616,10 @@ class Interprete:
         antes = [p for p in self.obs if p.nodo == e and p.ts_ns < o.ts_ns and o.ts_ns - p.ts_ns <= VENTANA_RESPUESTA_NS]
         for p in reversed(antes):
             pr = p.resumen
-            if res.get('icmp', {}).get('tipo') == 0 and pr.get('icmp', {}).get('tipo') == 8 \
-                    and pr['icmp'].get('seq') == res['icmp'].get('seq'):
+            if _eco_responde(res, pr):
                 return t('Responde a la solicitud de eco que recibió (paquete %s).') % p.paquete
             if res.get('arp', {}).get('op') == 2 and pr.get('arp', {}).get('op') == 1 \
-                    and pr['arp']['tpa'] == res['arp']['spa']:
+                    and pr['arp']['tpa'] == res['arp']['spa'] and pr['arp']['spa'] == res['arp']['tpa']:
                 return t('Responde a la solicitud ARP que recibió (paquete %s).') % p.paquete
             if 'dhcp' in res and pr.get('dhcp', {}).get('xid') == res['dhcp']['xid'] and res['dhcp'].get('tipo') in (2, 5):
                 return t('Responde al %s del cliente (paquete %s).') % (DHCP_TIPOS.get(pr['dhcp'].get('tipo'), 'DHCP'), p.paquete)

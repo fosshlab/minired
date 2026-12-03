@@ -37,6 +37,10 @@ PUERTOS = {
 }
 HOSTS = (TipoNodo.pc, TipoNodo.servidor)
 VLAN_ID = dict(ge=1, le=4094)
+# Posición en el lienzo. Sin NaN ni infinitos: no se pueden devolver en JSON y GET /api/lab
+# quedaría en 500 hasta guardar otro laboratorio.
+MAX_COORD = 1e6
+COORD = dict(allow_inf_nan=False, ge=-MAX_COORD, le=MAX_COORD)
 
 
 class Estricto(BaseModel):
@@ -107,8 +111,8 @@ class Nodo(Estricto):
     id: str = Field(pattern=ID_RE)
     tipo: TipoNodo
     nombre: str = Field(pattern=NOMBRE_RE)
-    x: float = 0.0
-    y: float = 0.0
+    x: float = Field(0.0, **COORD)
+    y: float = Field(0.0, **COORD)
     interfaces: list[Interfaz] = Field(default_factory=list, max_length=17)
     gateway: Optional[IPv4Address] = None
     # PC/servidor
@@ -171,8 +175,8 @@ class PduSimple(Estricto):
 class Nota(Estricto):
     """Nota de texto en el lienzo (consigna, aclaración)."""
     id: str = Field(pattern=ID_RE)
-    x: float = 0.0
-    y: float = 0.0
+    x: float = Field(0.0, **COORD)
+    y: float = Field(0.0, **COORD)
     texto: str = Field(default='', max_length=500)
 
 

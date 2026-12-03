@@ -62,25 +62,41 @@ class Bus:
 
 
 class Terminal:
+    """Sesión de bash en un PTY. El fd maestro es no bloqueante: el puente WebSocket lo atiende
+    desde el event loop, y un write bloqueante congelaría el servidor entero (S1)."""
+
     def __init__(self, proceso, maestro):
         self.proceso = proceso
         self.maestro = maestro
         self.cerrada = False
+        # El puente fija esta función: saca el fd del loop y cierra el WS. Se llama ANTES de
+        # cerrar el fd, porque el número se puede reutilizar enseguida para otro archivo.
+        self.al_cerrar = None
+        os.set_blocking(maestro, False)
 
     def redimensionar(self, filas, columnas):
+        if self.cerrada:
+            return
         filas = max(1, min(int(filas), 500))
         columnas = max(1, min(int(columnas), 1000))
         fcntl.ioctl(self.maestro, termios.TIOCSWINSZ, struct.pack('HHHH', filas, columnas, 0, 0))
 
-    def cerrar(self):
+    async def cerrar(self):
+        """Se llama desde el event loop. Lo que bloquea (recorrer /proc, esperar al proceso)
+        va a un hilo."""
         if self.cerrada:
             return
         self.cerrada = True
-        matar_sesion(self.proceso.pid)
+        if self.al_cerrar is not None:
+            self.al_cerrar()
         try:
             os.close(self.maestro)
         except OSError:
             pass
+        await asyncio.to_thread(self._terminar)
+
+    def _terminar(self):
+        matar_sesion(self.proceso.pid)
         try:
             self.proceso.wait(5)
         except Exception:
@@ -163,8 +179,7 @@ class Controlador:
                 raise Conflicto(t('la red no está activa'))
             self._cambiar(DETENIENDO)
             try:
-                for terminal in list(self.terminales):
-                    terminal.cerrar()
+                await asyncio.gather(*(terminal.cerrar() for terminal in list(self.terminales)))
                 self.terminales.clear()
                 await self._detener_captura()
                 await self.worker.run(self.red.detener)
@@ -193,6 +208,12 @@ class Controlador:
         if self.estado != ACTIVA:
             raise Conflicto(t('primero iniciá la red'))
 
+    def _exigir_misma_red(self, red):
+        """Después de un await, la red pudo detenerse (y self.red pasar a None): se verifica antes
+        de encolar más trabajo, para responder 409 y no un 500 por AttributeError."""
+        if self.red is not red or self.estado != ACTIVA:
+            raise Conflicto(t('la red se detuvo mientras se atendía el pedido'))
+
     # --- acciones ----------------------------------------------------------
 
     async def ping(self, nodo_id, destino, cantidad):
@@ -200,7 +221,8 @@ class Controlador:
         nodo = self.lab.nodo(nodo_id)
         if nodo is None or nodo.tipo.value == 'switch':
             raise Conflicto(t('solo PC y routers hacen ping'))
-        return await self.worker.run(lambda: self.red.ping(nodo_id, destino, cantidad))
+        red = self.red    # se toma al encolar: el trabajo corre después, en el Worker
+        return await self.worker.run(lambda: red.ping(nodo_id, destino, cantidad))
 
     # --- funciones estilo Packet Tracer ---------------------------------------
 
@@ -228,10 +250,12 @@ class Controlador:
             return {'codigo': 1, 'ip': None, 'exito': False, 'resultado': 'origen_apagado',
                     'detalle': t('%s está apagado: no puede enviar el PDU.') % self.lab.nodo(origen).nombre,
                     'salida': ''}
-        ip = await asyncio.to_thread(self.red.ip_de, destino)
+        red = self.red
+        ip = await asyncio.to_thread(red.ip_de, destino)
         if ip is None:
             raise Conflicto(t('%s todavía no tiene IP') % self.lab.nodo(destino).nombre)
-        r = await self.worker.run(lambda: self.red.pdu(origen, ip, protocolo, puerto, ttl, tamano, cantidad))
+        self._exigir_misma_red(red)
+        r = await self.worker.run(lambda: red.pdu(origen, ip, protocolo, puerto, ttl, tamano, cantidad))
         return {**r, 'ip': ip, 'exito': r['codigo'] == 0}
 
     async def energia(self, nodo_id, encendido):
@@ -242,12 +266,15 @@ class Controlador:
         if encendido == (nodo_id not in self.apagados):
             return self.estado_dict()
         caidos = set(self.enlaces_caidos)
-        enlaces = await self.worker.run(lambda: self.red.energia(nodo_id, encendido, caidos))
+        red, captura = self.red, self.captura
+        enlaces = await self.worker.run(lambda: red.energia(nodo_id, encendido, caidos))
+        self._exigir_misma_red(red)
         if encendido:
             self.apagados.discard(nodo_id)
-            if self.captura is not None and self.captura.activa:
+            if captura is not None and captura.activa:
                 for eid in enlaces:
-                    await asyncio.to_thread(self.captura.activar_enlace, eid)
+                    # activar_enlace vuelve a mirar si la captura sigue activa, con candado
+                    await asyncio.to_thread(captura.activar_enlace, eid)
         else:
             self.apagados.add(nodo_id)   # tcpdump sigue vivo con la interfaz abajo: no hay que tocar la captura
         self.publicar(self.estado_dict())
@@ -268,7 +295,8 @@ class Controlador:
     async def aplicar_ipconfig(self, nodo_id, modo, ip, gateway, dns):
         self._exigir_activa()
         self._exigir_host(nodo_id, t('la configuración IP'))
-        return await self.worker.run(lambda: self.red.aplicar_ipconfig(nodo_id, modo, ip, gateway, dns))
+        red = self.red
+        return await self.worker.run(lambda: red.aplicar_ipconfig(nodo_id, modo, ip, gateway, dns))
 
     async def navegar(self, nodo_id, url):
         self._exigir_activa()
@@ -284,23 +312,27 @@ class Controlador:
         nodo = self.lab.nodo(nodo_id)
         if nodo is None or not nodo.dhcp:
             raise Conflicto(t('esa PC no está configurada para pedir IP por DHCP'))
-        return await self.worker.run(lambda: self.red.dhcp(nodo_id))
+        red = self.red
+        return await self.worker.run(lambda: red.dhcp(nodo_id))
 
     async def diagnostico(self, nodo_id):
         self._exigir_activa()
-        return await self.worker.run(lambda: self.red.diagnostico(nodo_id))
+        red = self.red
+        return await self.worker.run(lambda: red.diagnostico(nodo_id))
 
     async def enlace(self, enlace_id, arriba):
         self._exigir_activa()
         if enlace_id not in self.plan.enlaces:
             raise KeyError(enlace_id)
         apagados = set(self.apagados)
-        await self.worker.run(lambda: self.red.enlace(enlace_id, arriba, apagados))
+        red, captura = self.red, self.captura
+        await self.worker.run(lambda: red.enlace(enlace_id, arriba, apagados))
+        self._exigir_misma_red(red)
         if arriba:
             self.enlaces_caidos.discard(enlace_id)
-            if self.captura is not None and self.captura.activa:
+            if captura is not None and captura.activa:
                 # tcpdump no abre una interfaz caída: esos extremos esperaban a que se suba.
-                await asyncio.to_thread(self.captura.activar_enlace, enlace_id)
+                await asyncio.to_thread(captura.activar_enlace, enlace_id)
         else:
             self.enlaces_caidos.add(enlace_id)
         self.publicar(self.estado_dict())
@@ -346,11 +378,12 @@ class Controlador:
     async def abrir_terminal(self, nodo_id):
         self._exigir_activa()
         self._exigir_encendido(nodo_id)
+        red = self.red
 
         def crear():
             maestro, esclavo = pty.openpty()
             try:
-                proceso = self.red.popen_terminal(nodo_id, esclavo)
+                proceso = red.popen_terminal(nodo_id, esclavo)
             except Exception:
                 os.close(maestro)
                 raise
@@ -359,9 +392,13 @@ class Controlador:
             return Terminal(proceso, maestro)
 
         terminal = await self.worker.run(crear)
+        if self.red is not red or self.estado != ACTIVA:
+            # detener() ya cerró las terminales: esta quedaría abierta sin red
+            await terminal.cerrar()
+            raise Conflicto(t('la red se detuvo mientras se atendía el pedido'))
         self.terminales.add(terminal)
         return terminal
 
-    def cerrar_terminal(self, terminal):
-        terminal.cerrar()
+    async def cerrar_terminal(self, terminal):
         self.terminales.discard(terminal)
+        await terminal.cerrar()

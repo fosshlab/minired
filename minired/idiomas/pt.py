@@ -111,6 +111,12 @@ TEXTOS = {
         'O NAT (PAT) traduz o IP de origem %s → %s para sair pela interface externa.',
     'NAT deshace la traducción: la IP destino %s → %s (conntrack recuerda la conexión).':
         'O NAT desfaz a tradução: IP de destino %s → %s (o conntrack lembra a conexão).',
+    'La ACL de entrada también filtra el tráfico dirigido al propio router (gancho input de nftables): el paquete no llega a sus procesos.':
+        'A ACL de entrada também filtra o tráfego destinado ao próprio roteador (gancho input do nftables): o pacote não chega aos seus processos.',
+    'La IP destino %s es suya, pero responde a la conexión que el NAT tradujo en el paquete %s: conntrack sabe que en realidad va a %s.':
+        'O IP de destino %s é seu, mas responde à conexão que o NAT traduziu no pacote %s: o conntrack sabe que na verdade vai para %s.',
+    'conntrack ya deshizo la traducción antes de filtrar: la ACL de entrada evalúa el destino %s, no %s.':
+        'o conntrack já desfez a tradução antes de filtrar: a ACL de entrada avalia o destino %s, não %s.',
     'No conocía la MAC de %s: preguntó por ARP (paquete %s) y esperó la respuesta.':
         'Não conhecia o MAC de %s: perguntou por ARP (pacote %s) e esperou a resposta.',
     'Ya tenía la MAC de %s en su tabla ARP.': 'Já tinha o MAC de %s na sua tabela ARP.',
@@ -331,6 +337,13 @@ TEXTOS = {
     'el gateway %s no está en la red %s': 'o gateway %s não está na rede %s',
     'equipo inexistente: %s': 'equipamento inexistente: %s',
     'terminal cerrada': 'terminal fechado',
+    'no es un número finito': 'não é um número finito',
+    'el pedido es demasiado grande': 'a requisição é grande demais',
+    'el JSON tiene demasiados niveles de anidamiento': 'o JSON tem níveis de aninhamento demais',
+    'la red se detuvo mientras se atendía el pedido': 'a rede parou enquanto a requisição era atendida',
+    'la terminal no está leyendo lo que escribís: se descartó la entrada': 'o terminal não está lendo o que você digita: a entrada foi descartada',
+    'no se pudo escribir el token en %s: %s': 'não foi possível gravar o token em %s: %s',
     'no se pudo iniciar la captura: %s': 'não foi possível iniciar a captura: %s',
     'la vista en vivo perdió eventos; se recarga la lista': 'a visão ao vivo perdeu eventos; a lista é recarregada',
+    '%s no terminó en %d s y se canceló': '%s não terminou em %d s e foi cancelado',
 }

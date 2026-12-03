@@ -1,5 +1,6 @@
 """Sesión de captura: un capturador por extremo de cada enlace, correlación en vivo y PCAPng."""
 
+import heapq
 import os
 import shutil
 import tempfile
@@ -8,10 +9,10 @@ import time
 
 from . import disector
 from ..i18n import t
-from .capturador import Capturador
+from .capturador import Capturador, Cuota
 from .correlador import Correlador, Observacion
 from .decodificar import decodificar
-from .pcap import escribir_pcapng, leer_archivo
+from .pcap import escribir_pcapng, leer_registros
 
 
 class ErrorCaptura(Exception):
@@ -21,6 +22,9 @@ class ErrorCaptura(Exception):
 class SesionCaptura:
     MAX_OBSERVACIONES = 5000
     INTERVALO_S = 0.1
+    # Tope de lo que se guarda en disco entre todos los extremos (cada frame se guarda una vez por
+    # interfaz que lo recibe). Alcanza para cualquier práctica; un ping -f o un iperf lo alcanzan.
+    MAX_BYTES = 200 * 1024 * 1024
 
     def __init__(self, plan, popen, publicar, directorio_base=None, reloj=time.time_ns, en_espera=(),
                  instantanea=None):
@@ -48,12 +52,16 @@ class SesionCaptura:
         self.activa = False
         self._seq = 0
         self._lock = threading.Lock()
+        # Ciclo de vida (activar_enlace y detener): distinto de _lock, que los hilos lectores toman
+        # en _al_recibir mientras detener() los espera.
+        self._ciclo = threading.Lock()
         self._fin = threading.Event()
         self._ticker = None
         self._capas = {}
         extremos = sorted(plan.por_intf.values(), key=lambda e: (e.enlace, e.extremo))
+        self.cuota = Cuota(self.MAX_BYTES)
         self.capturadores = [Capturador(ep, os.path.join(self.directorio, ep.intf + '.pcap'),
-                                        self._al_recibir) for ep in extremos]
+                                        self._al_recibir, self.cuota) for ep in extremos]
 
     # --- ciclo de vida -----------------------------------------------------
 
@@ -73,11 +81,14 @@ class SesionCaptura:
 
     def activar_enlace(self, enlace_id, timeout=5.0):
         """Arranca los capturadores que esperaban a que este enlace se suba."""
-        if not self.activa or enlace_id not in self.en_espera:
-            return
-        self.en_espera.discard(enlace_id)
-        self._arrancar([c for c in self.capturadores
-                        if c.extremo.enlace == enlace_id and c.proceso is None], timeout)
+        # Con el candado: si detener() ya recorrió los capturadores, uno arrancado ahora quedaría
+        # huérfano escribiendo en un directorio que descartar() borra.
+        with self._ciclo:
+            if not self.activa or enlace_id not in self.en_espera:
+                return
+            self.en_espera.discard(enlace_id)
+            self._arrancar([c for c in self.capturadores
+                            if c.extremo.enlace == enlace_id and c.proceso is None], timeout)
 
     def _arrancar(self, capturadores, timeout):
         for cap in capturadores:
@@ -91,16 +102,17 @@ class SesionCaptura:
                 raise ErrorCaptura(t('tcpdump en %s no empezó a capturar a tiempo') % cap.extremo.intf)
 
     def detener(self):
-        if not self.activa:
-            return
-        for cap in self.capturadores:
-            cap.detener()
-        self._fin.set()
-        self._ticker.join()
-        with self._lock:
-            self._guardar(self.correlador.confirmar_todo())
-        self._tomar_estado('fin')
-        self.activa = False
+        with self._ciclo:
+            if not self.activa:
+                return
+            for cap in self.capturadores:
+                cap.detener()
+            self._fin.set()
+            self._ticker.join()
+            with self._lock:
+                self._guardar(self.correlador.confirmar_todo())
+            self._tomar_estado('fin')
+            self.activa = False
         self._publicar({'tipo': 'captura', **self.estado()})
 
     def descartar(self):
@@ -157,6 +169,10 @@ class SesionCaptura:
             'activa': self.activa,
             'observaciones': len(self.observaciones),
             'descartadas_vista': self.descartadas_vista,
+            # Se llegó al tope de disco: lo capturado después no se guardó ni se muestra.
+            'limite_alcanzado': self.cuota.alcanzada,
+            'limite_bytes': self.cuota.maximo,
+            'bytes_guardados': self.cuota.usados,
             'capturadores': [c.estadisticas() for c in self.capturadores],
         }
 
@@ -185,23 +201,34 @@ class SesionCaptura:
 
         Cada frame queda en la interfaz donde se capturó, marcado como entrada,
         con el comentario "<observación> <paquete lógico>" que usa la interfaz web.
+        Se lee y se escribe de a un registro (mezcla ordenada de los archivos): la memoria
+        no crece con el tamaño de la captura.
         """
         interfaces = []
-        paquetes = []
+        fuentes = []
         for idx, cap in enumerate(self.capturadores):
             ep = cap.extremo
             opuesto = self.plan.extremo_opuesto(ep.enlace, ep.extremo)
             interfaces.append((ep.intf, 'enlace %s: llega a %s desde %s'
                                % (ep.enlace, ep.nombre_nodo, opuesto.nombre_nodo)))
-            if not os.path.exists(cap.ruta):
-                continue
-            archivo = os.path.basename(cap.ruta)
-            for reg in leer_archivo(cap.ruta):
-                obs = self._por_registro.get((archivo, reg.n))
-                comentario = None
-                if obs is not None:
-                    comentario = 'minired %s %s %s' % (obs.id, obs.paquete, obs.confianza)
-                paquetes.append((idx, reg.ts_ns, reg.largo_original, reg.datos, comentario))
-        paquetes.sort(key=lambda p: p[1])
-        escribir_pcapng(f, interfaces, paquetes)
-        return len(paquetes)
+            if os.path.exists(cap.ruta):
+                fuentes.append(self._paquetes_de(idx, cap.ruta))
+        cuenta = [0]
+
+        def contados(paquetes):
+            for p in paquetes:
+                cuenta[0] += 1
+                yield p
+        # heapq.merge es estable: a igual tiempo respeta el orden de los extremos y del archivo,
+        # igual que el sort de antes.
+        escribir_pcapng(f, interfaces, contados(heapq.merge(*fuentes, key=lambda p: p[1])))
+        return cuenta[0]
+
+    def _paquetes_de(self, idx, ruta):
+        archivo = os.path.basename(ruta)
+        for reg in leer_registros(ruta):
+            obs = self._por_registro.get((archivo, reg.n))
+            comentario = None
+            if obs is not None:
+                comentario = 'minired %s %s %s' % (obs.id, obs.paquete, obs.confianza)
+            yield (idx, reg.ts_ns, reg.largo_original, reg.datos, comentario)

@@ -111,6 +111,12 @@ TEXTOS = {
         'NAT (PAT) translates the source IP %s → %s to leave through the outside interface.',
     'NAT deshace la traducción: la IP destino %s → %s (conntrack recuerda la conexión).':
         'NAT reverses the translation: destination IP %s → %s (conntrack remembers the connection).',
+    'La ACL de entrada también filtra el tráfico dirigido al propio router (gancho input de nftables): el paquete no llega a sus procesos.':
+        'The inbound ACL also filters traffic addressed to the router itself (nftables input hook): the packet does not reach its processes.',
+    'La IP destino %s es suya, pero responde a la conexión que el NAT tradujo en el paquete %s: conntrack sabe que en realidad va a %s.':
+        'The destination IP %s is its own, but it answers the connection NAT translated in packet %s: conntrack knows it actually goes to %s.',
+    'conntrack ya deshizo la traducción antes de filtrar: la ACL de entrada evalúa el destino %s, no %s.':
+        'conntrack already reversed the translation before filtering: the inbound ACL evaluates destination %s, not %s.',
     'No conocía la MAC de %s: preguntó por ARP (paquete %s) y esperó la respuesta.':
         'It did not know the MAC of %s: it asked via ARP (packet %s) and waited for the reply.',
     'Ya tenía la MAC de %s en su tabla ARP.': 'It already had the MAC of %s in its ARP table.',
@@ -331,6 +337,13 @@ TEXTOS = {
     'el gateway %s no está en la red %s': 'gateway %s is not on network %s',
     'equipo inexistente: %s': 'nonexistent device: %s',
     'terminal cerrada': 'terminal closed',
+    'no es un número finito': 'not a finite number',
+    'el pedido es demasiado grande': 'the request is too large',
+    'el JSON tiene demasiados niveles de anidamiento': 'the JSON has too many nesting levels',
+    'la red se detuvo mientras se atendía el pedido': 'the network stopped while the request was being handled',
+    'la terminal no está leyendo lo que escribís: se descartó la entrada': 'the terminal is not reading what you type: the input was discarded',
+    'no se pudo escribir el token en %s: %s': 'could not write the token to %s: %s',
     'no se pudo iniciar la captura: %s': 'could not start the capture: %s',
     'la vista en vivo perdió eventos; se recarga la lista': 'the live view lost events; the list is reloaded',
+    '%s no terminó en %d s y se canceló': '%s did not finish within %d s and was cancelled',
 }

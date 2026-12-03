@@ -7,7 +7,9 @@ como lista de argumentos y los valores ya vienen validados por el modelo.
 import fcntl
 import os
 import re
+import select
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -104,6 +106,95 @@ class ErrorRed(Exception):
     pass
 
 
+def _comunicar(p, timeout, argv=None):
+    """communicate() con tiempo límite que no deja procesos vivos: si vence, mata el proceso,
+    lo espera (sin zombis) y avisa con ErrorRed, que la API ya sabe responder."""
+    try:
+        return p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.communicate()
+        nombre = ' '.join(map(str, argv if argv is not None else p.args))
+        raise ErrorRed(t('%s no terminó en %d s y se canceló') % (nombre, int(timeout))) from None
+
+
+# --- rutas que Linux borra al bajar una interfaz ---------------------------
+
+def _es_ruta_manual(r):
+    """Ruta de `ip -j -4 route` puesta a mano o por el script de udhcpc: sin "protocol" (proto
+    boot, que iproute2 no muestra), sin "scope" (las conectadas son scope link), con gateway y
+    de un solo salto. Las de FRR (proto static/ospf) las repone zebra; las conectadas, el kernel."""
+    return (isinstance(r, dict) and 'protocol' not in r and 'scope' not in r
+            and bool(r.get('dst')) and bool(r.get('gateway'))
+            and r.get('type', 'unicast') == 'unicast')
+
+
+def _sale_por(r, intfs):
+    # Al bajar la interfaz física también caen sus subinterfaces VLAN (eth0.10).
+    dev = r.get('dev') or ''
+    return any(dev == i or dev.startswith(i + '.') for i in intfs)
+
+
+def argv_ruta(r):
+    """Argumentos de `ip route replace` para reponer la ruta: solo destino, gateway, interfaz,
+    métrica y onlink. Las marcas de estado (linkdown, dead) no se copian: `ip route` las rechaza."""
+    argv = [r['dst'], 'via', r['gateway']]
+    if r.get('dev'):
+        argv += ['dev', r['dev']]
+    if r.get('metric') is not None:
+        argv += ['metric', str(int(r['metric']))]
+    if 'onlink' in (r.get('flags') or ()):
+        argv.append('onlink')
+    return tuple(argv)
+
+
+def rutas_manuales(rutas, intfs=None):
+    """{(destino, métrica): argv} de las rutas manuales que salen por `intfs` (todas si es None).
+    La clave es la identidad de la ruta en el kernel: dos fotos del mismo destino se pisan."""
+    return {(r['dst'], int(r.get('metric') or 0)): argv_ruta(r) for r in rutas
+            if _es_ruta_manual(r) and (intfs is None or _sale_por(r, intfs))}
+
+
+# --- lectura acotada de la salida de un proceso ----------------------------
+
+MARCA_CURL = '@minired-http '
+
+
+def leer_acotado(p, maximo, plazo):
+    """Lee el stdout de `p` hasta `maximo` + 1 bytes, hasta EOF o hasta que venza `plazo`, sin
+    juntar más en memoria. Devuelve (datos[:maximo], truncado); el proceso puede seguir vivo."""
+    fd = p.stdout.fileno()
+    partes, total = [], 0
+    limite = time.monotonic() + plazo
+    while total <= maximo:
+        resta = limite - time.monotonic()
+        if resta <= 0:
+            break
+        listos, _, _ = select.select([fd], [], [], resta)
+        if not listos:
+            continue
+        trozo = os.read(fd, min(65536, maximo + 1 - total))
+        if not trozo:
+            break
+        partes.append(trozo)
+        total += len(trozo)
+    datos = b''.join(partes)
+    return datos[:maximo], len(datos) > maximo
+
+
+def separar_marca_curl(err):
+    """Separa del stderr de curl la línea del -w (código HTTP y tipo) de los mensajes de error."""
+    codigo, tipo, resto = 0, '', []
+    for linea in err.decode(errors='replace').splitlines():
+        if linea.startswith(MARCA_CURL):
+            partes = linea[len(MARCA_CURL):].split(' ', 1)
+            codigo = int(partes[0]) if partes[0].isdigit() else 0
+            tipo = partes[1] if len(partes) > 1 else ''
+        elif linea.strip():
+            resto.append(linea)
+    return codigo, tipo, '\n'.join(resto).strip()
+
+
 def _clase_router():
     """Router Linux: un Node en su namespace con reenvío IPv4 (no depende de nodelib.LinuxRouter,
     que no está en todas las versiones instaladas del fork)."""
@@ -124,7 +215,7 @@ class RedMininet:
         self.net = None
         self._nodos = {}            # id -> nodo Mininet
         self._netns = {}            # id -> inodo del namespace de red (nodos con namespace)
-        self._rutas_guardadas = {}  # id -> rutas a reponer al subir un enlace
+        self._rutas_guardadas = {}  # id -> {(destino, métrica): argv} a reponer al subir un enlace
         self._procesos = []         # servicios lanzados (FRR, dnsmasq, HTTP, udhcpc)
         self.directorio = None      # archivos privados de los nodos (frr.conf, leases, logs)
 
@@ -349,7 +440,7 @@ class RedMininet:
 
     def _ejecutar(self, n, argv, tolerar=False):
         p = n.popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        out, err = p.communicate(timeout=20)
+        out, err = _comunicar(p, 20, argv)
         if p.returncode != 0 and not tolerar:
             raise ErrorRed(t('%s en %s falló: %s') % (' '.join(argv), n.name,
                                                    err.decode(errors='replace').strip()))
@@ -420,7 +511,7 @@ class RedMininet:
     def ping(self, nodo_id, destino, cantidad=1):
         p = self.popen(nodo_id, ['ping', '-c', str(int(cantidad)), '-W', '2', str(destino)],
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        out, _ = p.communicate(timeout=10 + 2 * cantidad)
+        out, _ = _comunicar(p, 10 + 2 * int(cantidad), ['ping', str(destino)])
         return {'codigo': p.returncode, 'salida': out.decode(errors='replace')}
 
     def pdu(self, nodo_id, ip, protocolo='icmp', puerto=None, ttl=None, tamano=None, cantidad=1):
@@ -437,7 +528,7 @@ class RedMininet:
             if tamano is not None:
                 argv += ['-s', str(int(tamano))]
             p = self.popen(nodo_id, argv + [str(ip)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            out, _ = p.communicate(timeout=10 + 3 * int(cantidad))
+            out, _ = _comunicar(p, 10 + 3 * int(cantidad), ['ping', str(ip)])
             salida = out.decode(errors='replace')
             if p.returncode == 0:
                 return {'codigo': 0, 'salida': salida, 'resultado': 'respuesta',
@@ -454,7 +545,7 @@ class RedMininet:
         argv = [sys.executable, '-I', '-c', SONDA, protocolo, str(ip), str(int(puerto)),
                 str(int(ttl)) if ttl is not None else '0']
         p = self.popen(nodo_id, argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        out, _ = p.communicate(timeout=15)
+        out, _ = _comunicar(p, 15, ['PDU', protocolo, str(ip), str(puerto)])
         lineas = out.decode(errors='replace').strip().splitlines()
         resultado, detalle = detalle_sonda(protocolo, lineas[-1] if lineas else '')
         exito = resultado in ('aceptada', 'respuesta')
@@ -540,6 +631,7 @@ class RedMininet:
         nodo = self.plan.lab.nodo(nodo_id)
         n = self.nodo(nodo_id)
         intf = nombre_intf(nodo, 0)
+        self._olvidar_rutas(nodo_id, intf)
         if modo == 'dhcp':
             return self.dhcp(nodo_id)
         self._ejecutar(n, ['ip', '-4', 'addr', 'flush', 'dev', intf])
@@ -555,21 +647,34 @@ class RedMininet:
         return {'codigo': 0, 'salida': t('Configuración aplicada en %s.') % intf}
 
     def navegar(self, nodo_id, url, maximo=262144):
-        """Navegador web de la PC: pide la URL con curl DENTRO del namespace del nodo."""
+        """Navegador web de la PC: pide la URL con curl DENTRO del namespace del nodo.
+
+        El cuerpo se lee de a trozos y solo hasta `maximo`: al pasarlo se cierra la tubería y curl
+        corta la transferencia, así un servidor que manda sin parar no llena la memoria. El código
+        HTTP y el tipo salen por stderr (%{stderr} en -w) para llegar aunque el cuerpo se corte.
+        """
         argv = ['curl', '-sS', '-m', '5', '--proto', '=http', '--max-redirs', '0', '-o', '-',
-                '-w', '\n%{http_code} %{content_type}', '--', url]
+                '-w', '%{stderr}\n' + MARCA_CURL + '%{http_code} %{content_type}\n', '--', url]
         p = self.popen(nodo_id, argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        limite = time.monotonic() + 10
         try:
-            out, err = p.communicate(timeout=10)
+            cuerpo, truncado = leer_acotado(p, maximo, 10)
+        finally:
+            # Lo que quede sin leer se descarta: curl recibe EPIPE, termina con error 23 y escribe -w.
+            p.stdout.close()
+            p.stdout = None
+        try:
+            _, err = p.communicate(timeout=max(0.5, limite - time.monotonic()))
         except subprocess.TimeoutExpired:
             p.kill()
-            out, err = p.communicate()
-        cuerpo, _, final = out.rpartition(b'\n')
-        partes = final.decode(errors='replace').split(' ', 1)
-        codigo_http = int(partes[0]) if partes and partes[0].isdigit() else 0
-        return {'codigo': p.returncode, 'http': codigo_http, 'tipo': partes[1] if len(partes) > 1 else '',
-                'cuerpo': cuerpo[:maximo].decode('utf-8', errors='replace'), 'truncado': len(cuerpo) > maximo,
-                'error': err.decode(errors='replace').strip() if p.returncode else None}
+            _, err = p.communicate()
+        codigo_http, tipo, error = separar_marca_curl(err)
+        codigo = p.returncode
+        if truncado and codigo in (23, -signal.SIGPIPE):
+            codigo = 0      # el corte lo hizo minired: para el estudiante es una página truncada
+        return {'codigo': codigo, 'http': codigo_http, 'tipo': tipo,
+                'cuerpo': cuerpo.decode('utf-8', errors='replace'), 'truncado': truncado,
+                'error': error if codigo else None}
 
     def tablas(self, nodo_id):
         """Tablas para la lupa (Inspect): ARP y rutas de un host o router, MAC de un switch."""
@@ -600,7 +705,7 @@ class RedMininet:
         entorno = dict(os.environ, **self._entorno_dhcp(nodo))
         p = self.popen(nodo_id, self._argv_dhcp(nodo), stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, env=entorno)
-        out, _ = p.communicate(timeout=30)
+        out, _ = _comunicar(p, 30, ['udhcpc'])
         return {'codigo': p.returncode, 'salida': out.decode(errors='replace')}
 
     def diagnostico(self, nodo_id):
@@ -625,8 +730,11 @@ class RedMininet:
             if nodo.tipo == TipoNodo.switch and argv[0] == 'ovs-vsctl':
                 argv = argv + [nombre_intf(nodo, p) for p in sorted(self._puertos_conectados(nodo))]
             p = self.popen(nodo_id, argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            out, _ = p.communicate(timeout=10)
-            secciones.append({'titulo': titulo, 'comando': ' '.join(argv), 'salida': out.decode(errors='replace')})
+            try:
+                salida = _comunicar(p, 10, argv)[0].decode(errors='replace')
+            except ErrorRed as e:
+                salida = str(e)     # un comando colgado no se lleva las demás secciones
+            secciones.append({'titulo': titulo, 'comando': ' '.join(argv), 'salida': salida})
         d = os.path.join(self.directorio or '', nodo.nombre)
         for titulo, archivo in ((t('Concesiones DHCP'), 'dnsmasq.leases'), (t('Log de dnsmasq'), 'dnsmasq.log'),
                                 (t('Log del cliente DHCP'), 'dhcp.log'), (t('Log de HTTP'), 'http.log')):
@@ -737,23 +845,52 @@ class RedMininet:
         return [eid for eid, _ in subir]
 
     def _guardar_rutas(self, ep):
-        if ep.tipo != TipoNodo.switch:
-            self._rutas_guardadas.setdefault(ep.nodo, set()).update(self._rutas_manuales(ep.nodo))
+        """Foto de las rutas manuales que Linux va a borrar al bajar `ep.intf`.
+
+        Cada foto reemplaza, por destino y métrica, lo pendiente del nodo (un gateway cambiado
+        después de un apagado anterior no deja el viejo). Lo pendiente de otra interfaz que ya
+        estaba caída no se pierde: esas rutas ya no aparecen y la foto nueva no las nombra.
+        """
+        if ep.tipo == TipoNodo.switch:
+            return
+        rutas = self._rutas_actuales(self.nodo(ep.nodo))
+        self._rutas_guardadas.setdefault(ep.nodo, {}).update(rutas_manuales(rutas, [ep.intf]))
 
     def _reponer_rutas(self, ep):
-        for ruta in sorted(self._rutas_guardadas.get(ep.nodo, ()), key=lambda r: r[0] == 'default'):
-            # tolerar: la ruta puede salir por otro enlace que sigue caído
-            self._ejecutar(self.nodo(ep.nodo), ['ip', 'route', 'replace', *ruta], tolerar=True)
+        """Repone lo pendiente del nodo y lo olvida. Lo que falla (sale por otro enlace que
+        sigue caído) queda pendiente hasta que ese enlace suba."""
+        pendientes = self._rutas_guardadas.get(ep.nodo)
+        if not pendientes:
+            return
+        n = self.nodo(ep.nodo)
+        # Primero las específicas y al final la de defecto, como las escribiría el estudiante.
+        for clave, ruta in sorted(pendientes.items(), key=lambda kv: kv[0][0] == 'default'):
+            if self._intentar(n, ['ip', 'route', 'replace', *ruta]):
+                del pendientes[clave]
+        if not pendientes:
+            del self._rutas_guardadas[ep.nodo]
 
-    def _rutas_manuales(self, nodo_id):
-        """Rutas IPv4 del nodo que no son de una red conectada ni de FRR (sin 'proto' ni 'scope link')."""
-        salida = self._ejecutar(self.nodo(nodo_id), ['ip', '-4', 'route', 'show'])
-        rutas = set()
-        for linea in salida.splitlines():
-            partes = tuple(linea.split())
-            if partes and 'proto' not in partes and 'scope' not in partes and 'via' in partes:
-                rutas.add(partes)
-        return rutas
+    def _olvidar_rutas(self, nodo_id, intf):
+        """La configuración IP nueva manda: no se repone después lo guardado de esa interfaz."""
+        pendientes = self._rutas_guardadas.get(nodo_id, {})
+        for clave, argv in list(pendientes.items()):
+            dev = argv[argv.index('dev') + 1] if 'dev' in argv else ''
+            if _sale_por({'dev': dev}, [intf]):
+                del pendientes[clave]
+
+    def _rutas_actuales(self, n):
+        import json
+        try:
+            datos = json.loads(self._ejecutar(n, ['ip', '-j', '-4', 'route']) or '[]')
+        except ValueError:
+            return []
+        return datos if isinstance(datos, list) else []
+
+    def _intentar(self, n, argv):
+        p = n.popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        _comunicar(p, 20, argv)
+        return p.returncode == 0
+
 
 def _cola(ruta, maximo=600):
     try:
