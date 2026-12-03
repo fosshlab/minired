@@ -10,7 +10,6 @@ theme:
   name: material
   language: es
   features:
-    - navigation.instant
     - navigation.sections
     - navigation.top
     - content.code.copy
@@ -36,6 +35,55 @@ markdown_extensions:
   - pymdownx.details
   - pymdownx.superfences
   - pymdownx.tabbed: { alternate_style: true }
+
+plugins:
+  - search
+  - i18n:
+      docs_structure: suffix
+      fallback_to_default: true
+      reconfigure_material: true
+      reconfigure_search: true
+      languages:
+        - locale: es
+          default: true
+          name: Español
+          build: true
+        - locale: en
+          name: English
+          build: true
+          site_description: A networking lab on top of Mininet with a web interface and real traffic simulation, Packet Tracer style.
+          copyright: Code under the BSD-3-Clause license · FOSSHLab
+          admonition_translations:
+            note: Note
+          nav_translations:
+            Inicio: Home
+            Primeros pasos: Getting started
+            Instalación: Installation
+            Guía de uso: User guide
+            Funciones: Features
+            Simulación de tráfico real: Real traffic simulation
+            Herramientas estilo Packet Tracer: Packet Tracer–style tools
+            Cómo funciona: How it works
+            Comunidad: Community
+            Colaborar: Contribute
+            Curso de verano 2027: Summer course 2027
+        - locale: pt
+          name: Português
+          build: true
+          site_description: Um laboratório de redes sobre o Mininet com interface web e simulação de tráfego real, ao estilo Packet Tracer.
+          copyright: Código sob a licença BSD-3-Clause · FOSSHLab
+          nav_translations:
+            Inicio: Início
+            Primeros pasos: Primeiros passos
+            Instalación: Instalação
+            Guía de uso: Guia de uso
+            Funciones: Funções
+            Simulación de tráfico real: Simulação de tráfego real
+            Herramientas estilo Packet Tracer: Ferramentas estilo Packet Tracer
+            Cómo funciona: Como funciona
+            Comunidad: Comunidade
+            Colaborar: Colaborar
+            Curso de verano 2027: Curso de verão 2027
 
 nav:
   - Inicio: index.md

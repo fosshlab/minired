@@ -21,6 +21,8 @@ minired une las dos cosas:
   enlace, Escritorio de la PC, lupa sobre las tablas y equipos que se encienden y apagan.
 - **Herramientas de verdad.** Terminal `bash` en cada equipo, `vtysh` de FRRouting, dnsmasq,
   nftables, Open vSwitch. Lo que se aprende sirve fuera del aula.
+- **En tres idiomas.** La interfaz, las explicaciones de cada paquete y esta documentación están en
+  castellano, inglés y portugués.
 - **Abierto.** Código BSD-3-Clause, sin licencias por estudiante, pensado para una VM Linux por alumno.
 
 ## Qué se puede practicar

@@ -1,5 +1,7 @@
 # minired
 
+**Español** · [English](README.en.md) · [Português](README.pt.md) · Documentación: <https://fosshlab.github.io/minired/>
+
 Laboratorio de redes sobre [Mininet](https://github.com/mininet/mininet) con interfaz web y
 **modo simulación de tráfico real**. Se arma la topología en el navegador (PC, switch, router),
 se inicia una red Mininet de verdad y, con la simulación activa, cada paquete que cruza un enlace
@@ -41,6 +43,9 @@ Símbolo del sistema y Navegador web); **lupa** con las tablas ARP, MAC y de rut
 lienzo; y vista de simulación **Simple** (modelo OSI con las decisiones explicadas) o **Avanzada**
 (estilo Wireshark).
 
+La interfaz, las explicaciones de la vista OSI y los mensajes del servidor están en **castellano,
+inglés y portugués** (selector en la barra superior; por defecto, el idioma del navegador).
+
 La simulación muestra la etiqueta VLAN de cada trama, decodifica DHCP, DNS, HTTP y OSPF y sigue un
 paquete a través de un NAT (con confianza "baja"). Todavía no: STP, LACP, IPv6 ni edición con la red
 en marcha.
@@ -70,7 +75,8 @@ El comando muestra `http://127.0.0.1:8787/#token=…`: abrí esa dirección comp
 de la misma máquina, o desde tu equipo con un túnel `ssh -L 8787:127.0.0.1:8787 usuario@vm`.
 
 Uso detallado, pruebas y funcionamiento de la simulación: [docs/gui.md](docs/gui.md), o el sitio de
-documentación completo en `docs/` (MkDocs: `mkdocs serve`).
+documentación completo, en tres idiomas: <https://fosshlab.github.io/minired/> (fuente en `docs/`;
+localmente: `pip install mkdocs-material==9.5.49 mkdocs-static-i18n==1.2.3 && mkdocs serve`).
 
 ## Seguridad
 

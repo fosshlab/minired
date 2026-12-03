@@ -16,6 +16,14 @@ sudo ~/.venvs/minired/bin/python -m minired gui              # escucha solo en 1
 El comando muestra `http://127.0.0.1:8787/#token=…`: abrir esa dirección completa en el navegador
 de la misma máquina (o por túnel: `ssh -L 8787:127.0.0.1:8787 usuario@vm`).
 
+## Idioma
+
+La interfaz está en **castellano, inglés y portugués**. Al abrirla toma el idioma del navegador;
+el selector de la barra superior lo cambia (recarga la página y conserva el laboratorio). Las
+explicaciones de la vista OSI y los mensajes del servidor llegan en el mismo idioma: la interfaz
+lo envía en la cabecera `X-Idioma`. En la terminal, `minired gui` usa el idioma de `LANG` (o de
+`MINIRED_IDIOMA`).
+
 ## Uso
 
 1. Armar la red: arrastrar PC/Switch/Router desde la paleta; conectar arrastrando desde el punto

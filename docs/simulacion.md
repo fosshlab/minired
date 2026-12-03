@@ -13,7 +13,7 @@ lo que se ve después (sobres que viajan, eventos, capas, decisiones) sale de es
 
     - Cada **sobre viaja por el cable y se detiene en el equipo** que lo recibe. Cuando un switch
       inunda, salen varios sobres a la vez.
-    - Etiquetas en castellano y con nombres de equipos: "ARP: ¿quién tiene 10.0.0.2?",
+    - Etiquetas en el idioma de la interfaz (castellano, inglés o portugués) y con nombres de equipos: "ARP: ¿quién tiene 10.0.0.2?",
       "Eco ICMP pc1 → pc2", "DHCP Discover: dc1 busca un servidor", "HTTP GET /".
     - Clic en un sobre o en un evento: **vista OSI** del equipo, con las capas de entrada y de salida
       y las **decisiones numeradas** ("la MAC de destino es broadcast: el switch inunda",

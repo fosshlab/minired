@@ -12,6 +12,9 @@ especialmente sumar **docentes, estudiantes e investigadores** de universidades 
   [issues del repositorio](https://github.com/fosshlab/minired/issues).
 - **Contribuir código**: interfaz (React/TypeScript), servidor (Python/FastAPI), interpretación de
   protocolos o nuevas prácticas. Cada cambio llega con sus pruebas.
+- **Traducir**: la interfaz está en castellano, inglés y portugués. Los textos están en
+  `gui/src/i18n/` (interfaz) y `minired/idiomas/` (servidor), y las pruebas avisan si falta alguno.
+  Se pueden sumar idiomas y mejorar las traducciones.
 - **Investigar con nosotros**: evaluación del impacto en el aprendizaje, comparación con
   simuladores, uso en educación a distancia.
 
