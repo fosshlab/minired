@@ -7,6 +7,7 @@ import threading
 import time
 
 from . import disector
+from ..i18n import t
 from .capturador import Capturador
 from .correlador import Correlador, Observacion
 from .decodificar import decodificar
@@ -85,9 +86,9 @@ class SesionCaptura:
         for cap in capturadores:
             cap.esperar_listo(max(0.0, limite - time.monotonic()))
             if cap.proceso.poll() is not None:
-                raise ErrorCaptura('tcpdump en %s terminó: %s' % (cap.extremo.intf, cap.mensaje_error()))
+                raise ErrorCaptura(t('tcpdump en %s terminó: %s') % (cap.extremo.intf, cap.mensaje_error()))
             if not cap._listo.is_set():
-                raise ErrorCaptura('tcpdump en %s no empezó a capturar a tiempo' % cap.extremo.intf)
+                raise ErrorCaptura(t('tcpdump en %s no empezó a capturar a tiempo') % cap.extremo.intf)
 
     def detener(self):
         if not self.activa:

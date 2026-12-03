@@ -17,6 +17,7 @@ import time
 from ..modelo.topologia import HOSTS, TipoNodo, nombre_intf, nombre_subintf
 from . import servicios as sv
 from .procesos import inodo_netns, matar_netns
+from ..i18n import N_, t
 
 
 # Sonda del PDU complejo TCP/UDP. Corre DENTRO del namespace del origen con `python3 -I -c`;
@@ -69,14 +70,14 @@ except OSError as e:
 """
 
 DETALLE_SONDA = {
-    'aceptada': 'SYN → SYN-ACK: hay un servicio escuchando en ese puerto y aceptó la conexión.',
-    'respuesta': 'El servicio UDP contestó el datagrama.',
+    'aceptada': N_('SYN → SYN-ACK: hay un servicio escuchando en ese puerto y aceptó la conexión.'),
+    'respuesta': N_('El servicio UDP contestó el datagrama.'),
     'rechazada': None,  # depende del protocolo: ver detalle_sonda()
     'sin_respuesta': None,
-    'ttl_excedido': 'TTL agotado en el camino: el router {quien} descartó el paquete y avisó con ICMP "Time exceeded".',
-    'inalcanzable': 'Destino inalcanzable{de}: sin ruta, o nadie respondió al ARP.',
-    'sin_ruta': 'El origen no tiene ruta hacia esa red (falta el gateway o una ruta).',
-    'error': 'No se pudo enviar el PDU.',
+    'ttl_excedido': N_('TTL agotado en el camino: el router {quien} descartó el paquete y avisó con ICMP "Time exceeded".'),
+    'inalcanzable': N_('Destino inalcanzable{de}: sin ruta, o nadie respondió al ARP.'),
+    'sin_ruta': N_('El origen no tiene ruta hacia esa red (falta el gateway o una ruta).'),
+    'error': N_('No se pudo enviar el PDU.'),
 }
 
 
@@ -87,15 +88,15 @@ def detalle_sonda(protocolo, linea):
     if resultado not in DETALLE_SONDA:
         resultado = 'error'
     if resultado == 'rechazada':
-        texto = ('SYN → RST: el equipo existe pero nada escucha en ese puerto (o una ACL lo rechazó).'
+        texto = (t('SYN → RST: el equipo existe pero nada escucha en ese puerto (o una ACL lo rechazó).')
                  if protocolo == 'tcp' else
-                 'ICMP "puerto inalcanzable": el equipo existe pero nada escucha en ese puerto UDP.')
+                 t('ICMP "puerto inalcanzable": el equipo existe pero nada escucha en ese puerto UDP.'))
     elif resultado == 'sin_respuesta':
-        texto = ('Sin respuesta al SYN: el paquete se perdió o un filtro (ACL con drop) lo descartó.'
+        texto = (t('Sin respuesta al SYN: el paquete se perdió o un filtro (ACL con drop) lo descartó.')
                  if protocolo == 'tcp' else
-                 'Sin respuesta: en UDP puede ser un servicio que no contesta, o un filtro que descarta.')
+                 t('Sin respuesta: en UDP puede ser un servicio que no contesta, o un filtro que descarta.'))
     else:
-        texto = DETALLE_SONDA[resultado].format(quien=quien or '?', de=' (avisó %s)' % quien if quien else '')
+        texto = t(DETALLE_SONDA[resultado]).format(quien=quien or '?', de=t(' (avisó %s)') % quien if quien else '')
     return resultado, texto
 
 
@@ -177,7 +178,7 @@ class RedMininet:
                                         {n.nombre for n in self.plan.lab.nodos
                                          if n.tipo == TipoNodo.switch}))
         if ocupados:
-            raise ErrorRed('ya existen en el sistema: %s (¿hay otra red Mininet en marcha?)'
+            raise ErrorRed(t('ya existen en el sistema: %s (¿hay otra red Mininet en marcha?)')
                            % ', '.join(ocupados))
 
     def _configurar(self):
@@ -298,7 +299,7 @@ class RedMininet:
 
     def _iniciar_frr(self, nodo, n):
         if not (os.path.exists(sv.FRR_DIR + '/zebra') and os.path.isdir('/run/frr')):
-            raise ErrorRed('%s usa FRR, pero FRRouting no está instalado (apt install frr)' % nodo.nombre)
+            raise ErrorRed(t('%s usa FRR, pero FRRouting no está instalado (apt install frr)') % nodo.nombre)
         etc = self._dir_nodo(nodo, 'etc-frr')
         run = self._dir_nodo(nodo, 'run-frr')
         import grp
@@ -324,7 +325,7 @@ class RedMininet:
             limite = time.monotonic() + 10
             while not os.path.exists(vty):
                 if time.monotonic() > limite or self._procesos[-1].poll() is not None:
-                    raise ErrorRed('FRR (%s) no arrancó en %s: %s' % (daemon, nodo.nombre, _cola(log)))
+                    raise ErrorRed(t('FRR (%s) no arrancó en %s: %s') % (daemon, nodo.nombre, _cola(log)))
                 time.sleep(0.05)
 
     def _iniciar_servidor(self, nodo, n):
@@ -336,7 +337,7 @@ class RedMininet:
             limite = time.monotonic() + 5
             while not os.path.exists(os.path.join(d, 'dnsmasq.pid')):
                 if time.monotonic() > limite or p.poll() is not None:
-                    raise ErrorRed('dnsmasq no arrancó en %s: %s'
+                    raise ErrorRed(t('dnsmasq no arrancó en %s: %s')
                                    % (nodo.nombre, _cola(os.path.join(d, 'dnsmasq.salida'))))
                 time.sleep(0.05)
         if nodo.servicios.http:
@@ -350,7 +351,7 @@ class RedMininet:
         p = n.popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         out, err = p.communicate(timeout=20)
         if p.returncode != 0 and not tolerar:
-            raise ErrorRed('%s en %s falló: %s' % (' '.join(argv), n.name,
+            raise ErrorRed(t('%s en %s falló: %s') % (' '.join(argv), n.name,
                                                    err.decode(errors='replace').strip()))
         return out.decode(errors='replace')
 
@@ -383,7 +384,7 @@ class RedMininet:
         try:
             return self._nodos[nodo_id]
         except KeyError:
-            raise ErrorRed('nodo inexistente o red detenida: %s' % nodo_id) from None
+            raise ErrorRed(t('nodo inexistente o red detenida: %s') % nodo_id) from None
 
     def tiene_namespace(self, nodo_id):
         return bool(getattr(self.nodo(nodo_id), 'inNamespace', False))
@@ -396,7 +397,7 @@ class RedMininet:
         """bash interactivo con el PTY `esclavo` como terminal de control, dentro del namespace."""
         n = self.nodo(nodo_id)
         if not getattr(n, 'inNamespace', False):
-            raise ErrorRed('%s no tiene namespace propio: no se abre terminal' % n.name)
+            raise ErrorRed(t('%s no tiene namespace propio: no se abre terminal') % n.name)
         entorno = {'TERM': 'xterm-256color', 'LANG': 'C.UTF-8', 'HOME': '/root',
                    'PATH': '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
                    'PS1': 'root@%s:\\w# ' % n.name}
@@ -440,16 +441,16 @@ class RedMininet:
             salida = out.decode(errors='replace')
             if p.returncode == 0:
                 return {'codigo': 0, 'salida': salida, 'resultado': 'respuesta',
-                        'detalle': 'Echo reply: el destino respondió.'}
+                        'detalle': t('Echo reply: el destino respondió.')}
             if 'Time to live exceeded' in salida:
                 quien = re.search(r'From (\S+?)(?: |:).*Time to live exceeded', salida)
                 return {'codigo': 1, 'salida': salida, 'resultado': 'ttl_excedido',
-                        'detalle': DETALLE_SONDA['ttl_excedido'].format(quien=quien.group(1) if quien else '?')}
+                        'detalle': t(DETALLE_SONDA['ttl_excedido']).format(quien=quien.group(1) if quien else '?')}
             if 'Unreachable' in salida or 'unreachable' in salida:
                 return {'codigo': 1, 'salida': salida, 'resultado': 'inalcanzable',
-                        'detalle': 'Destino inalcanzable (sin ruta, o nadie respondió al ARP).'}
+                        'detalle': t('Destino inalcanzable (sin ruta, o nadie respondió al ARP).')}
             return {'codigo': 1, 'salida': salida, 'resultado': 'sin_respuesta',
-                    'detalle': 'Sin respuesta: el eco se perdió o fue filtrado.'}
+                    'detalle': t('Sin respuesta: el eco se perdió o fue filtrado.')}
         argv = [sys.executable, '-I', '-c', SONDA, protocolo, str(ip), str(int(puerto)),
                 str(int(ttl)) if ttl is not None else '0']
         p = self.popen(nodo_id, argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -551,7 +552,7 @@ class RedMininet:
             with open(os.path.join(self._dir_nodo(nodo), 'resolv.conf'), 'w') as f:
                 if dns is not None:
                     f.write('nameserver %s\n' % dns)
-        return {'codigo': 0, 'salida': 'Configuración aplicada en %s.' % intf}
+        return {'codigo': 0, 'salida': t('Configuración aplicada en %s.') % intf}
 
     def navegar(self, nodo_id, url, maximo=262144):
         """Navegador web de la PC: pide la URL con curl DENTRO del namespace del nodo."""
@@ -578,13 +579,13 @@ class RedMininet:
         if nodo.tipo == TipoNodo.switch:
             vlan = {}
             for intf in nodo.interfaces:
-                vlan[nombre_intf(nodo, intf.puerto)] = ('acceso %d' % intf.vlan if intf.vlan is not None else
-                                                        'troncal %s' % ','.join(map(str, intf.troncal))
+                vlan[nombre_intf(nodo, intf.puerto)] = (t('acceso %d') % intf.vlan if intf.vlan is not None else
+                                                        t('troncal %s') % ','.join(map(str, intf.troncal))
                                                         if intf.troncal is not None else '')
             return {'mac': [dict(f, modo=vlan.get(f['intf'], '')) for f in self._fdb(nodo, n)]}
         vecinos = json.loads(self._ejecutar(n, ['ip', '-j', '-4', 'neigh']) or '[]')
         rutas = json.loads(self._ejecutar(n, ['ip', '-j', '-4', 'route']) or '[]')
-        origen = {'kernel': 'conectada', 'ospf': 'OSPF', 'static': 'estática (FRR)', 'dhcp': 'DHCP', None: 'configurada'}
+        origen = {'kernel': t('conectada'), 'ospf': 'OSPF', 'static': t('estática (FRR)'), 'dhcp': 'DHCP', None: t('configurada')}
         return {
             'arp': [{'ip': v.get('dst'), 'mac': v.get('lladdr'), 'intf': v.get('dev'),
                      'estado': ','.join(v.get('state', []))} for v in vecinos],
@@ -607,18 +608,18 @@ class RedMininet:
         nodo = self.plan.lab.nodo(nodo_id)
         comandos = []
         if nodo.tipo == TipoNodo.switch:
-            comandos += [('Puertos y VLAN', ['ovs-vsctl', '--columns=name,tag,trunks,vlan_mode',
+            comandos += [(t('Puertos y VLAN'), ['ovs-vsctl', '--columns=name,tag,trunks,vlan_mode',
                                              'list', 'port']),
-                         ('Tabla MAC (FDB)', ['ovs-appctl', 'fdb/show', nodo.nombre])]
+                         (t('Tabla MAC (FDB)'), ['ovs-appctl', 'fdb/show', nodo.nombre])]
         else:
-            comandos += [('Direcciones', ['ip', '-br', 'addr']), ('Rutas', ['ip', 'route']),
-                         ('Vecinos ARP', ['ip', 'neigh'])]
+            comandos += [(t('Direcciones'), ['ip', '-br', 'addr']), (t('Rutas'), ['ip', 'route']),
+                         (t('Vecinos ARP'), ['ip', 'neigh'])]
         if nodo.tipo == TipoNodo.router and nodo.frr:
             comandos += [('FRR: show ip route', ['vtysh', '-c', 'show ip route'])]
             if nodo.ospf:
-                comandos += [('FRR: vecinos OSPF', ['vtysh', '-c', 'show ip ospf neighbor'])]
+                comandos += [(t('FRR: vecinos OSPF'), ['vtysh', '-c', 'show ip ospf neighbor'])]
         if nodo.tipo == TipoNodo.router and sv.necesita_nft(nodo):
-            comandos += [('nftables (ACL y NAT, con contadores)', ['nft', 'list', 'table', 'ip', 'minired'])]
+            comandos += [(t('nftables (ACL y NAT, con contadores)'), ['nft', 'list', 'table', 'ip', 'minired'])]
         secciones = []
         for titulo, argv in comandos:
             if nodo.tipo == TipoNodo.switch and argv[0] == 'ovs-vsctl':
@@ -627,8 +628,8 @@ class RedMininet:
             out, _ = p.communicate(timeout=10)
             secciones.append({'titulo': titulo, 'comando': ' '.join(argv), 'salida': out.decode(errors='replace')})
         d = os.path.join(self.directorio or '', nodo.nombre)
-        for titulo, archivo in (('Concesiones DHCP', 'dnsmasq.leases'), ('Log de dnsmasq', 'dnsmasq.log'),
-                                ('Log del cliente DHCP', 'dhcp.log'), ('Log de HTTP', 'http.log')):
+        for titulo, archivo in ((t('Concesiones DHCP'), 'dnsmasq.leases'), (t('Log de dnsmasq'), 'dnsmasq.log'),
+                                (t('Log del cliente DHCP'), 'dhcp.log'), (t('Log de HTTP'), 'http.log')):
             ruta = os.path.join(d, archivo)
             if self.directorio and os.path.exists(ruta):
                 secciones.append({'titulo': titulo, 'comando': None, 'salida': _cola(ruta, 4000)})

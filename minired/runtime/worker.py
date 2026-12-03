@@ -6,6 +6,7 @@ Mininet no es seguro entre hilos y sus llamadas bloquean, así que el servidor
 
 import asyncio
 import concurrent.futures
+import contextvars
 import queue
 import threading
 
@@ -31,7 +32,8 @@ class Worker:
 
     def enviar(self, fn):
         futuro = concurrent.futures.Future()
-        self._cola.put((fn, futuro))
+        ctx = contextvars.copy_context()  # el idioma del pedido viaja con la función
+        self._cola.put((lambda: ctx.run(fn), futuro))
         return futuro
 
     async def run(self, fn):

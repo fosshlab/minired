@@ -7,19 +7,21 @@ por capa lo da tshark bajo demanda (disector.py).
 
 import struct
 
+from ..i18n import N_, t
+
 ETH_ARP = 0x0806
 ETH_IPV4 = 0x0800
 ETH_IPV6 = 0x86DD
 ETH_VLAN = 0x8100
 
-ICMP_TIPOS = {0: 'Echo reply', 3: 'Destino inalcanzable', 5: 'Redirect', 8: 'Echo request',
-              11: 'TTL excedido'}
+ICMP_TIPOS = {0: 'Echo reply', 3: N_('Destino inalcanzable'), 5: 'Redirect', 8: 'Echo request',
+              11: N_('TTL excedido')}
 TCP_BANDERAS = 'FSRPAUEC'
 DHCP_TIPOS = {1: 'Discover', 2: 'Offer', 3: 'Request', 4: 'Decline', 5: 'ACK', 6: 'NAK', 7: 'Release',
               8: 'Inform'}
 OSPF_TIPOS = {1: 'Hello', 2: 'DB Description', 3: 'LS Request', 4: 'LS Update', 5: 'LS Ack'}
 DNS_TIPOS = {1: 'A', 2: 'NS', 5: 'CNAME', 6: 'SOA', 12: 'PTR', 15: 'MX', 16: 'TXT', 28: 'AAAA'}
-DNS_RCODE = {0: 'ok', 1: 'error de formato', 2: 'falla del servidor', 3: 'no existe', 5: 'rechazada'}
+DNS_RCODE = {0: 'ok', 1: N_('error de formato'), 2: N_('falla del servidor'), 3: N_('no existe'), 5: N_('rechazada')}
 HTTP_METODOS = (b'GET ', b'POST ', b'HEAD ', b'PUT ', b'DELETE ', b'OPTIONS ', b'HTTP/1.')
 
 
@@ -33,9 +35,9 @@ def ipv4(b):
 
 def decodificar(datos):
     """Devuelve un dict con 'capas', campos por capa, 'protocolo' (el más alto) e 'info'."""
-    r = {'capas': [], 'protocolo': 'desconocido', 'info': ''}
+    r = {'capas': [], 'protocolo': t('desconocido'), 'info': ''}
     if len(datos) < 14:
-        r['info'] = 'trama truncada (%d bytes)' % len(datos)
+        r['info'] = t('trama truncada (%d bytes)') % len(datos)
         return r
     dst, src, tipo = datos[0:6], datos[6:12], struct.unpack('!H', datos[12:14])[0]
     r['capas'].append('eth')
@@ -62,7 +64,7 @@ def decodificar(datos):
 
 def _arp(b, r):
     if len(b) < 28:
-        r['info'] = 'ARP truncado'
+        r['info'] = t('ARP truncado')
         return
     op = struct.unpack('!H', b[6:8])[0]
     a = {'op': op, 'sha': mac(b[8:14]), 'spa': ipv4(b[14:18]), 'tha': mac(b[18:24]), 'tpa': ipv4(b[24:28])}
@@ -70,16 +72,16 @@ def _arp(b, r):
     r['arp'] = a
     r['protocolo'] = 'arp'
     if op == 1:
-        r['info'] = '¿Quién tiene %s? Avisar a %s' % (a['tpa'], a['spa'])
+        r['info'] = t('¿Quién tiene %s? Avisar a %s') % (a['tpa'], a['spa'])
     elif op == 2:
-        r['info'] = '%s está en %s' % (a['spa'], a['sha'])
+        r['info'] = t('%s está en %s') % (a['spa'], a['sha'])
     else:
-        r['info'] = 'ARP operación %d' % op
+        r['info'] = t('ARP operación %d') % op
 
 
 def _ipv4(b, r):
     if len(b) < 20 or b[0] >> 4 != 4:
-        r['info'] = 'IPv4 truncado o inválido'
+        r['info'] = t('IPv4 truncado o inválido')
         return
     ihl = (b[0] & 0x0F) * 4
     largo_total, ident, frag = struct.unpack('!HHH', b[2:8])
@@ -91,14 +93,14 @@ def _ipv4(b, r):
     r['protocolo'] = 'ipv4'
     r['info'] = '%s → %s' % (ip['src'], ip['dst'])
     if frag & 0x1FFF:
-        r['info'] += ' (fragmento)'
+        r['info'] += t(' (fragmento)')
         return
     _transporte(proto, b[ihl:], r)
 
 
 def _ipv6(b, r):
     if len(b) < 40:
-        r['info'] = 'IPv6 truncado'
+        r['info'] = t('IPv6 truncado')
         return
     import ipaddress
     src = str(ipaddress.IPv6Address(bytes(b[8:24])))
@@ -112,7 +114,7 @@ def _ipv6(b, r):
         r['protocolo'] = 'icmpv6'
         if len(b) > 40:
             r['icmpv6'] = {'tipo': b[40]}
-            r['info'] += ' ICMPv6 tipo %d' % b[40]
+            r['info'] += t(' ICMPv6 tipo %d') % b[40]
 
 
 def _transporte(proto, b, r):
@@ -124,7 +126,7 @@ def _transporte(proto, b, r):
         r['capas'].append('icmp')
         r['icmp'] = icmp
         r['protocolo'] = 'icmp'
-        texto = ICMP_TIPOS.get(tipo, 'ICMP tipo %d' % tipo)
+        texto = t(ICMP_TIPOS.get(tipo, t('ICMP tipo %d') % tipo))
         if 'seq' in icmp:
             texto += ' id=%d seq=%d' % (icmp['ident'], icmp['seq'])
         r['info'] = '%s %s, TTL %d' % (r['info'], texto, r['ip']['ttl'])
@@ -157,7 +159,7 @@ def _transporte(proto, b, r):
         r['capas'].append('ospf')
         r['ospf'] = {'tipo': tipo}
         r['protocolo'] = 'ospf'
-        r['info'] += ' OSPF %s' % OSPF_TIPOS.get(tipo, 'tipo %d' % tipo)
+        r['info'] += ' OSPF %s' % OSPF_TIPOS.get(tipo, t('tipo %d') % tipo)
 
 
 def _dhcp(b, r):
@@ -185,10 +187,10 @@ def _dhcp(b, r):
     nombre = DHCP_TIPOS.get(d.get('tipo'), 'BOOTP')
     texto = 'DHCP %s xid %s' % (nombre, d['xid'])
     if d.get('tipo') in (2, 5):
-        texto += ': ofrece %s a %s' % (d['yiaddr'], d['chaddr']) if d['tipo'] == 2 else \
-            ': confirma %s para %s' % (d['yiaddr'], d['chaddr'])
+        texto += t(': ofrece %s a %s') % (d['yiaddr'], d['chaddr']) if d['tipo'] == 2 else \
+            t(': confirma %s para %s') % (d['yiaddr'], d['chaddr'])
     elif 'pedida' in d:
-        texto += ': pide %s' % d['pedida']
+        texto += t(': pide %s') % d['pedida']
     r['info'] = texto
 
 
@@ -235,11 +237,11 @@ def _dns(b, r):
     r['dns'] = d
     r['protocolo'] = 'dns'
     if respuesta:
-        r['info'] = 'DNS respuesta %s %s → %s' % (d.get('qtipo', ''), d.get('nombre', ''),
+        r['info'] = t('DNS respuesta %s %s → %s') % (d.get('qtipo', ''), d.get('nombre', ''),
                                                    ', '.join(d.get('respuestas', [])) or
-                                                   DNS_RCODE.get(d['rcode'], 'rcode %d' % d['rcode']))
+                                                   t(DNS_RCODE.get(d['rcode'], 'rcode %d' % d['rcode'])))
     else:
-        r['info'] = 'DNS consulta %s %s' % (d.get('qtipo', ''), d.get('nombre', ''))
+        r['info'] = t('DNS consulta %s %s') % (d.get('qtipo', ''), d.get('nombre', ''))
 
 
 def clave_ipv4_reenviada(datos):

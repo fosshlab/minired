@@ -10,6 +10,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from ..i18n import t
+
 NOMBRE_RE = r'^[a-z][a-z0-9]{0,7}$'
 ID_RE = r'^[A-Za-z0-9_-]{1,32}$'
 DNS_RE = r'^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$'
@@ -43,7 +45,7 @@ class Estricto(BaseModel):
 
 def _con_prefijo(v):
     if isinstance(v, str) and '/' not in v:
-        raise ValueError('falta el prefijo de red, por ejemplo 10.0.0.1/24')
+        raise ValueError(t('falta el prefijo de red, por ejemplo 10.0.0.1/24'))
     return v
 
 
@@ -157,12 +159,12 @@ class PduSimple(Estricto):
     def _coherente(self):
         if self.protocolo == 'icmp':
             if self.puerto is not None:
-                raise ValueError('un PDU ICMP no lleva puerto')
+                raise ValueError(t('un PDU ICMP no lleva puerto'))
         else:
             if self.puerto is None:
-                raise ValueError('un PDU %s necesita el puerto de destino' % self.protocolo.upper())
+                raise ValueError(t('un PDU %s necesita el puerto de destino') % self.protocolo.upper())
             if self.tamano is not None or self.cantidad != 1:
-                raise ValueError('tamaño y cantidad son solo para ICMP')
+                raise ValueError(t('tamaño y cantidad son solo para ICMP'))
         return self
 
 
@@ -221,10 +223,10 @@ def errores_lab(lab):
     nombres = set()
     for nodo in lab.nodos:
         if nodo.id in por_id:
-            errores.append('id de nodo repetido: %s' % nodo.id)
+            errores.append(t('id de nodo repetido: %s') % nodo.id)
         por_id[nodo.id] = nodo
         if nodo.nombre in nombres:
-            errores.append('nombre repetido: %s' % nodo.nombre)
+            errores.append(t('nombre repetido: %s') % nodo.nombre)
         nombres.add(nodo.nombre)
         errores.extend(_errores_nodo(nodo))
 
@@ -241,28 +243,28 @@ def errores_lab(lab):
 
     for enlace in lab.enlaces:
         if enlace.id in ids_enlace:
-            errores.append('id de enlace repetido: %s' % enlace.id)
+            errores.append(t('id de enlace repetido: %s') % enlace.id)
         ids_enlace.add(enlace.id)
         nodos = []
         for ext in (enlace.a, enlace.b):
             nodo = por_id.get(ext.nodo)
             if nodo is None:
-                errores.append('el enlace %s usa un nodo inexistente: %s' % (enlace.id, ext.nodo))
+                errores.append(t('el enlace %s usa un nodo inexistente: %s') % (enlace.id, ext.nodo))
                 continue
             nodos.append(nodo)
             if ext.puerto not in PUERTOS[nodo.tipo]:
-                errores.append('%s no tiene el puerto %d' % (nodo.nombre, ext.puerto))
+                errores.append(t('%s no tiene el puerto %d') % (nodo.nombre, ext.puerto))
             clave = (ext.nodo, ext.puerto)
             if clave in usados:
-                errores.append('el puerto %s está conectado dos veces' % nombre_intf(nodo, ext.puerto))
+                errores.append(t('el puerto %s está conectado dos veces') % nombre_intf(nodo, ext.puerto))
             usados.add(clave)
         if enlace.a.nodo == enlace.b.nodo:
-            errores.append('el enlace %s conecta un nodo consigo mismo' % enlace.id)
+            errores.append(t('el enlace %s conecta un nodo consigo mismo') % enlace.id)
             continue
         if len(nodos) == 2 and all(n.tipo == TipoNodo.switch for n in nodos):
             ra, rb = raiz(nodos[0].id), raiz(nodos[1].id)
             if ra == rb:
-                errores.append('el enlace %s forma un bucle entre switches (no hay STP en esta versión)'
+                errores.append(t('el enlace %s forma un bucle entre switches (no hay STP en esta versión)')
                                % enlace.id)
             padre[ra] = rb
     return errores
@@ -273,20 +275,20 @@ def _errores_escenario(lab, por_id):
     ids = set()
     for pdu in lab.pdus:
         if pdu.id in ids:
-            errores.append('id de PDU repetido: %s' % pdu.id)
+            errores.append(t('id de PDU repetido: %s') % pdu.id)
         ids.add(pdu.id)
         for extremo in (pdu.origen, pdu.destino):
             nodo = por_id.get(extremo)
             if nodo is None:
-                errores.append('el PDU %s usa un equipo inexistente: %s' % (pdu.id, extremo))
+                errores.append(t('el PDU %s usa un equipo inexistente: %s') % (pdu.id, extremo))
             elif nodo.tipo == TipoNodo.switch:
-                errores.append('el PDU %s usa el switch %s: un switch no tiene IP para hacer ping'
+                errores.append(t('el PDU %s usa el switch %s: un switch no tiene IP para hacer ping')
                                % (pdu.id, nodo.nombre))
         if pdu.origen == pdu.destino:
-            errores.append('el PDU %s va de un equipo a sí mismo' % pdu.id)
+            errores.append(t('el PDU %s va de un equipo a sí mismo') % pdu.id)
     for nota in lab.notas:
         if nota.id in ids or nota.id in por_id:
-            errores.append('id de nota repetido: %s' % nota.id)
+            errores.append(t('id de nota repetido: %s') % nota.id)
         ids.add(nota.id)
     return errores
 
@@ -298,28 +300,28 @@ def _errores_nodo(nodo):
     for intf in nodo.interfaces:
         nintf = nombre_intf(nodo, intf.puerto)
         if intf.puerto not in PUERTOS[nodo.tipo]:
-            errores.append('%s no tiene el puerto %d' % (nombre, intf.puerto))
+            errores.append(t('%s no tiene el puerto %d') % (nombre, intf.puerto))
         if intf.puerto in puertos:
-            errores.append('%s: puerto %d configurado dos veces' % (nombre, intf.puerto))
+            errores.append(t('%s: puerto %d configurado dos veces') % (nombre, intf.puerto))
         puertos.add(intf.puerto)
         errores.extend(_errores_vlan_puerto(nodo, intf, nintf))
         errores.extend(_errores_router_puerto(nodo, intf, nintf))
         if intf.ip is not None and nodo.tipo == TipoNodo.switch:
-            errores.append('%s es un switch: sus puertos no llevan IP' % nombre)
+            errores.append(t('%s es un switch: sus puertos no llevan IP') % nombre)
     redes = []
     for nintf, ip in ips_nodo(nodo):
         if nodo.tipo == TipoNodo.switch:
             continue
         red = ip.network
         if red.prefixlen < 31 and ip.ip in (red.network_address, red.broadcast_address):
-            errores.append('%s: %s es la dirección de red o de broadcast de %s' % (nintf, ip.ip, red))
+            errores.append(t('%s: %s es la dirección de red o de broadcast de %s') % (nintf, ip.ip, red))
         if ip.ip.is_loopback or ip.ip.is_multicast or ip.ip.is_unspecified or ip.ip.is_link_local:
-            errores.append('%s: %s no es una dirección de host válida' % (nintf, ip.ip))
+            errores.append(t('%s: %s no es una dirección de host válida') % (nintf, ip.ip))
         redes.append((nintf, red))
     for n, (i1, r1) in enumerate(redes):
         for i2, r2 in redes[n + 1:]:
             if r1.overlaps(r2):
-                errores.append('%s: %s y %s están en redes superpuestas (%s, %s)'
+                errores.append(t('%s: %s y %s están en redes superpuestas (%s, %s)')
                                % (nombre, i1, i2, r1, r2))
     errores.extend(_errores_host(nodo))
     errores.extend(_errores_router(nodo))
@@ -332,16 +334,16 @@ def _errores_vlan_puerto(nodo, intf, nintf):
     if intf.vlan is None and intf.troncal is None:
         return errores
     if nodo.tipo != TipoNodo.switch:
-        return ['%s: VLAN de acceso y troncales se configuran en puertos de switch' % nintf]
+        return [t('%s: VLAN de acceso y troncales se configuran en puertos de switch') % nintf]
     if intf.vlan is not None and intf.troncal is not None:
-        errores.append('%s: un puerto es de acceso (VLAN) o troncal, no las dos cosas' % nintf)
+        errores.append(t('%s: un puerto es de acceso (VLAN) o troncal, no las dos cosas') % nintf)
     if intf.troncal is not None:
         if not intf.troncal:
-            errores.append('%s: la troncal necesita al menos una VLAN permitida' % nintf)
+            errores.append(t('%s: la troncal necesita al menos una VLAN permitida') % nintf)
         if any(not 1 <= v <= 4094 for v in intf.troncal):
-            errores.append('%s: las VLAN van de 1 a 4094' % nintf)
+            errores.append(t('%s: las VLAN van de 1 a 4094') % nintf)
         if len(set(intf.troncal)) != len(intf.troncal):
-            errores.append('%s: VLAN repetida en la troncal' % nintf)
+            errores.append(t('%s: VLAN repetida en la troncal') % nintf)
     return errores
 
 
@@ -349,22 +351,22 @@ def _errores_router_puerto(nodo, intf, nintf):
     errores = []
     if nodo.tipo != TipoNodo.router:
         if intf.subinterfaces:
-            errores.append('%s: solo los routers tienen subinterfaces' % nintf)
+            errores.append(t('%s: solo los routers tienen subinterfaces') % nintf)
         if intf.nat is not None or intf.acl_entrada:
-            errores.append('%s: NAT y ACL se configuran en interfaces de router' % nintf)
+            errores.append(t('%s: NAT y ACL se configuran en interfaces de router') % nintf)
         return errores
     vlans = [s.vlan for s in intf.subinterfaces]
     if len(set(vlans)) != len(vlans):
-        errores.append('%s: subinterfaz repetida' % nintf)
+        errores.append(t('%s: subinterfaz repetida') % nintf)
     for sub in intf.subinterfaces:
         if len(nombre_subintf(nodo, intf.puerto, sub.vlan)) > IFNAMSIZ:
-            errores.append('%s.%d: el nombre supera 15 caracteres; acortá el nombre del router'
+            errores.append(t('%s.%d: el nombre supera 15 caracteres; acortá el nombre del router')
                            % (nintf, sub.vlan))
     if intf.nat is not None and intf.ip is None and not intf.subinterfaces:
-        errores.append('%s: una interfaz NAT necesita IP' % nintf)
+        errores.append(t('%s: una interfaz NAT necesita IP') % nintf)
     for n, regla in enumerate(intf.acl_entrada, start=1):
         if regla.puerto is not None and regla.protocolo not in ('tcp', 'udp'):
-            errores.append('%s: regla %d de la ACL: el puerto solo vale para tcp o udp' % (nintf, n))
+            errores.append(t('%s: regla %d de la ACL: el puerto solo vale para tcp o udp') % (nintf, n))
     return errores
 
 
@@ -373,22 +375,22 @@ def _errores_host(nodo):
     nombre = nodo.nombre
     if nodo.gateway is not None:
         if nodo.tipo not in HOSTS:
-            errores.append('%s: solo las PC y los servidores llevan gateway' % nombre)
+            errores.append(t('%s: solo las PC y los servidores llevan gateway') % nombre)
         else:
             ips = [i.ip for i in nodo.interfaces if i.ip is not None]
             if not ips:
-                errores.append('%s: tiene gateway pero no tiene IP' % nombre)
+                errores.append(t('%s: tiene gateway pero no tiene IP') % nombre)
             elif not any(nodo.gateway in ip.network for ip in ips):
-                errores.append('%s: el gateway %s no está en la red de la PC' % (nombre, nodo.gateway))
+                errores.append(t('%s: el gateway %s no está en la red de la PC') % (nombre, nodo.gateway))
             elif any(nodo.gateway == ip.ip for ip in ips):
-                errores.append('%s: el gateway no puede ser la propia IP' % nombre)
+                errores.append(t('%s: el gateway no puede ser la propia IP') % nombre)
     if nodo.dns is not None and nodo.tipo not in HOSTS:
-        errores.append('%s: el servidor DNS se configura en PC y servidores' % nombre)
+        errores.append(t('%s: el servidor DNS se configura en PC y servidores') % nombre)
     if nodo.dhcp:
         if nodo.tipo != TipoNodo.pc:
-            errores.append('%s: solo las PC piden IP por DHCP' % nombre)
+            errores.append(t('%s: solo las PC piden IP por DHCP') % nombre)
         elif any(i.ip is not None for i in nodo.interfaces) or nodo.gateway is not None:
-            errores.append('%s: con DHCP la IP y el gateway los entrega el servidor; dejalos vacíos'
+            errores.append(t('%s: con DHCP la IP y el gateway los entrega el servidor; dejalos vacíos')
                            % nombre)
     return errores
 
@@ -398,18 +400,18 @@ def _errores_router(nodo):
     nombre = nodo.nombre
     if nodo.tipo != TipoNodo.router:
         if nodo.rutas or nodo.frr or nodo.ospf:
-            errores.append('%s: rutas, FRR y OSPF son de routers' % nombre)
+            errores.append(t('%s: rutas, FRR y OSPF son de routers') % nombre)
         return errores
     if nodo.ospf and not nodo.frr:
-        errores.append('%s: OSPF necesita FRR activado' % nombre)
+        errores.append(t('%s: OSPF necesita FRR activado') % nombre)
     redes = [ip.network for _, ip in ips_nodo(nodo)]
     for ruta in nodo.rutas:
         if not any(ruta.via in red for red in redes):
-            errores.append('%s: la ruta a %s usa %s, que no está en ninguna red conectada'
+            errores.append(t('%s: la ruta a %s usa %s, que no está en ninguna red conectada')
                            % (nombre, ruta.destino, ruta.via))
     nat = {i.nat for i in nodo.interfaces if i.nat}
     if nat and nat != {'interior', 'exterior'}:
-        errores.append('%s: NAT necesita al menos una interfaz interior y una exterior' % nombre)
+        errores.append(t('%s: NAT necesita al menos una interfaz interior y una exterior') % nombre)
     return errores
 
 
@@ -419,25 +421,25 @@ def _errores_servidor(nodo):
     if nodo.servicios is None:
         return errores
     if nodo.tipo != TipoNodo.servidor:
-        return ['%s: los servicios (DHCP, DNS, HTTP) van en un servidor' % nombre]
+        return [t('%s: los servicios (DHCP, DNS, HTTP) van en un servidor') % nombre]
     ips = [i.ip for i in nodo.interfaces if i.ip is not None]
     if not ips:
-        return ['%s: el servidor necesita una IP fija para ofrecer servicios' % nombre]
+        return [t('%s: el servidor necesita una IP fija para ofrecer servicios') % nombre]
     red = ips[0].network
     pool = nodo.servicios.dhcp
     if pool is not None:
         if pool.desde not in red or pool.hasta not in red:
-            errores.append('%s: el rango DHCP tiene que estar en la red del servidor (%s)' % (nombre, red))
+            errores.append(t('%s: el rango DHCP tiene que estar en la red del servidor (%s)') % (nombre, red))
         elif pool.desde > pool.hasta:
-            errores.append('%s: el rango DHCP empieza después de donde termina' % nombre)
+            errores.append(t('%s: el rango DHCP empieza después de donde termina') % nombre)
         elif pool.desde <= ips[0].ip <= pool.hasta:
-            errores.append('%s: la IP del servidor está dentro del rango DHCP' % nombre)
+            errores.append(t('%s: la IP del servidor está dentro del rango DHCP') % nombre)
         elif pool.desde in (red.network_address, red.broadcast_address) or \
                 pool.hasta in (red.network_address, red.broadcast_address):
-            errores.append('%s: el rango DHCP incluye la dirección de red o de broadcast' % nombre)
+            errores.append(t('%s: el rango DHCP incluye la dirección de red o de broadcast') % nombre)
         if pool.gateway is not None and pool.gateway not in red:
-            errores.append('%s: el gateway que entrega el DHCP no está en %s' % (nombre, red))
+            errores.append(t('%s: el gateway que entrega el DHCP no está en %s') % (nombre, red))
     nombres = [r.nombre for r in nodo.servicios.dns]
     if len(set(nombres)) != len(nombres):
-        errores.append('%s: nombre DNS repetido' % nombre)
+        errores.append(t('%s: nombre DNS repetido') % nombre)
     return errores

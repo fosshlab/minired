@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 from ..captura.disector import ErrorDisector
+from ..i18n import N_, fijar, t
 from ..modelo.topologia import ID_RE, Lab, PduSimple
 from ..runtime.controlador import Conflicto
 from .seguridad import (CABECERAS_SEGURIDAD, SUBPROTOCOLO, MiddlewareSeguridad,
@@ -21,19 +22,19 @@ from .seguridad import (CABECERAS_SEGURIDAD, SUBPROTOCOLO, MiddlewareSeguridad,
 DIST = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'gui', 'dist')
 
 MENSAJES = {
-    'string_pattern_mismatch': 'formato inválido',
-    'ip_v4_interface': 'no es una IPv4 con prefijo válida',
-    'ip_v4_address': 'no es una dirección IPv4 válida',
-    'ip_v4_network': 'no es una red IPv4 válida (por ejemplo 10.1.0.0/24, sin bits de host)',
-    'greater_than_equal': 'valor demasiado chico',
-    'less_than_equal': 'valor demasiado grande',
-    'int_parsing': 'no es un número entero',
-    'bool_parsing': 'no es sí/no',
-    'extra_forbidden': 'campo no permitido',
-    'missing': 'falta este dato',
-    'too_long': 'demasiados elementos',
-    'literal_error': 'valor no permitido',
-    'enum': 'tipo no permitido',
+    'string_pattern_mismatch': N_('formato inválido'),
+    'ip_v4_interface': N_('no es una IPv4 con prefijo válida'),
+    'ip_v4_address': N_('no es una dirección IPv4 válida'),
+    'ip_v4_network': N_('no es una red IPv4 válida (por ejemplo 10.1.0.0/24, sin bits de host)'),
+    'greater_than_equal': N_('valor demasiado chico'),
+    'less_than_equal': N_('valor demasiado grande'),
+    'int_parsing': N_('no es un número entero'),
+    'bool_parsing': N_('no es sí/no'),
+    'extra_forbidden': N_('campo no permitido'),
+    'missing': N_('falta este dato'),
+    'too_long': N_('demasiados elementos'),
+    'literal_error': N_('valor no permitido'),
+    'enum': N_('tipo no permitido'),
 }
 
 
@@ -43,7 +44,7 @@ def errores_en_espanol(exc, datos=None):
         if e['type'] == 'value_error':
             msg = str(e.get('ctx', {}).get('error', e['msg']))
         else:
-            msg = MENSAJES.get(e['type'], e['msg'])
+            msg = t(MENSAJES.get(e['type'], e['msg']))
         loc = list(e['loc'])
         lugar = _lugar(loc, datos)
         errores.extend(m for m in ([('%s: %s' % (lugar, msg)) if lugar else msg]) if m)
@@ -89,21 +90,21 @@ class PedidoIpconfig(BaseModel):
     @classmethod
     def _con_prefijo(cls, v):
         if isinstance(v, str) and v and '/' not in v:
-            raise ValueError('falta el prefijo de red, por ejemplo 10.0.0.1/24')
+            raise ValueError(t('falta el prefijo de red, por ejemplo 10.0.0.1/24'))
         return v or None
 
     @model_validator(mode='after')
     def _coherente(self):
         if self.modo == 'estatica':
             if self.ip is None:
-                raise ValueError('con IP estática hace falta la dirección IP')
+                raise ValueError(t('con IP estática hace falta la dirección IP'))
             red = self.ip.network
             if red.prefixlen < 31 and self.ip.ip in (red.network_address, red.broadcast_address):
-                raise ValueError('%s es la dirección de red o de broadcast de %s' % (self.ip.ip, red))
+                raise ValueError(t('%s es la dirección de red o de broadcast de %s') % (self.ip.ip, red))
             if self.gateway is not None and self.gateway not in red:
-                raise ValueError('el gateway %s no está en la red %s' % (self.gateway, red))
+                raise ValueError(t('el gateway %s no está en la red %s') % (self.gateway, red))
             if self.gateway == self.ip.ip:
-                raise ValueError('el gateway no puede ser la propia IP')
+                raise ValueError(t('el gateway no puede ser la propia IP'))
         return self
 
 
@@ -140,6 +141,7 @@ def crear_app(controlador, config):
 
     @app.middleware('http')
     async def cabeceras(request: Request, call_next):
+        fijar(request.headers.get('x-idioma'))  # es, en o pt; lo demás se ignora
         resp = await call_next(request)
         for k, v in CABECERAS_SEGURIDAD.items():
             resp.headers.setdefault(k, v)
@@ -164,7 +166,7 @@ def crear_app(controlador, config):
         try:
             datos = await request.json()
         except (json.JSONDecodeError, UnicodeDecodeError):
-            raise HTTPException(400, 'el cuerpo no es JSON') from None
+            raise HTTPException(400, t('el cuerpo no es JSON')) from None
         try:
             return Lab.model_validate(datos), []
         except ValidationError as exc:
@@ -179,7 +181,7 @@ def crear_app(controlador, config):
     async def guardar(request: Request):
         lab, errores = await _leer_lab(request)
         if lab is None:
-            return JSONResponse({'detalle': 'laboratorio inválido', 'errores': errores}, status_code=422)
+            return JSONResponse({'detalle': t('laboratorio inválido'), 'errores': errores}, status_code=422)
         await controlador.guardar_lab(lab)
         return {'ok': True}
 
@@ -206,19 +208,19 @@ def crear_app(controlador, config):
     @app.post('/api/nodos/{nodo_id}/ping')
     async def ping(pedido: PedidoPing, nodo_id: str = ID()):
         if controlador.lab.nodo(nodo_id) is None:
-            raise HTTPException(404, 'nodo inexistente')
+            raise HTTPException(404, t('nodo inexistente'))
         return await controlador.ping(nodo_id, pedido.destino, pedido.cantidad)
 
     @app.post('/api/nodos/{nodo_id}/dhcp')
     async def dhcp(nodo_id: str = ID()):
         if controlador.lab.nodo(nodo_id) is None:
-            raise HTTPException(404, 'nodo inexistente')
+            raise HTTPException(404, t('nodo inexistente'))
         return await controlador.dhcp(nodo_id)
 
     @app.get('/api/nodos/{nodo_id}/diagnostico')
     async def diagnostico(nodo_id: str = ID()):
         if controlador.lab.nodo(nodo_id) is None:
-            raise HTTPException(404, 'nodo inexistente')
+            raise HTTPException(404, t('nodo inexistente'))
         return await controlador.diagnostico(nodo_id)
 
     # --- funciones estilo Packet Tracer ------------------------------------
@@ -227,7 +229,7 @@ def crear_app(controlador, config):
     async def disparar_pdu(pedido: PedidoPdu):
         for nodo_id in (pedido.origen, pedido.destino):
             if controlador.lab.nodo(nodo_id) is None:
-                raise HTTPException(404, 'equipo inexistente: %s' % nodo_id)
+                raise HTTPException(404, t('equipo inexistente: %s') % nodo_id)
         return await controlador.disparar_pdu(pedido.origen, pedido.destino, pedido.protocolo, pedido.puerto,
                                               pedido.ttl, pedido.tamano, pedido.cantidad)
 
@@ -236,7 +238,7 @@ def crear_app(controlador, config):
         try:
             return await controlador.energia(nodo_id, pedido.encendido)
         except KeyError:
-            raise HTTPException(404, 'nodo inexistente') from None
+            raise HTTPException(404, t('nodo inexistente')) from None
 
     @app.get('/api/enlaces/estado')
     async def estado_enlaces():
@@ -245,25 +247,25 @@ def crear_app(controlador, config):
     @app.get('/api/nodos/{nodo_id}/ipconfig')
     async def ver_ipconfig(nodo_id: str = ID()):
         if controlador.lab.nodo(nodo_id) is None:
-            raise HTTPException(404, 'nodo inexistente')
+            raise HTTPException(404, t('nodo inexistente'))
         return await controlador.ipconfig(nodo_id)
 
     @app.post('/api/nodos/{nodo_id}/ipconfig')
     async def aplicar_ipconfig(pedido: PedidoIpconfig, nodo_id: str = ID()):
         if controlador.lab.nodo(nodo_id) is None:
-            raise HTTPException(404, 'nodo inexistente')
+            raise HTTPException(404, t('nodo inexistente'))
         return await controlador.aplicar_ipconfig(nodo_id, pedido.modo, pedido.ip, pedido.gateway, pedido.dns)
 
     @app.post('/api/nodos/{nodo_id}/navegar')
     async def navegar(pedido: PedidoNavegar, nodo_id: str = ID()):
         if controlador.lab.nodo(nodo_id) is None:
-            raise HTTPException(404, 'nodo inexistente')
+            raise HTTPException(404, t('nodo inexistente'))
         return await controlador.navegar(nodo_id, pedido.url)
 
     @app.get('/api/nodos/{nodo_id}/tablas')
     async def tablas(nodo_id: str = ID()):
         if controlador.lab.nodo(nodo_id) is None:
-            raise HTTPException(404, 'nodo inexistente')
+            raise HTTPException(404, t('nodo inexistente'))
         return await controlador.tablas(nodo_id)
 
     @app.post('/api/enlaces/{enlace_id}/estado')
@@ -271,7 +273,7 @@ def crear_app(controlador, config):
         try:
             await controlador.enlace(enlace_id, pedido.arriba)
         except KeyError:
-            raise HTTPException(404, 'enlace inexistente') from None
+            raise HTTPException(404, t('enlace inexistente')) from None
         return {'ok': True}
 
     # --- captura -----------------------------------------------------------
@@ -283,7 +285,7 @@ def crear_app(controlador, config):
         except Conflicto:
             raise
         except Exception as exc:
-            return JSONResponse({'detalle': 'no se pudo iniciar la captura: %s' % exc}, status_code=500)
+            return JSONResponse({'detalle': t('no se pudo iniciar la captura: %s') % exc}, status_code=500)
         return controlador.captura.estado()
 
     @app.post('/api/captura/detener')
@@ -293,7 +295,7 @@ def crear_app(controlador, config):
 
     def _sesion():
         if controlador.captura is None:
-            raise HTTPException(404, 'no hay captura')
+            raise HTTPException(404, t('no hay captura'))
         return controlador.captura
 
     @app.get('/api/captura/observaciones')
@@ -309,7 +311,7 @@ def crear_app(controlador, config):
         except ErrorDisector as exc:
             raise HTTPException(500, str(exc)) from None
         if datos is None:
-            raise HTTPException(404, 'observación inexistente')
+            raise HTTPException(404, t('observación inexistente'))
         return datos
 
     @app.get('/api/captura/observaciones/{obs_id}/osi')
@@ -317,7 +319,7 @@ def crear_app(controlador, config):
         sesion = _sesion()
         datos = await asyncio.to_thread(sesion.osi, obs_id)
         if datos is None:
-            raise HTTPException(404, 'observación inexistente')
+            raise HTTPException(404, t('observación inexistente'))
         return datos
 
     @app.get('/api/captura/pcap')
@@ -332,6 +334,7 @@ def crear_app(controlador, config):
 
     @app.websocket('/ws/eventos')
     async def ws_eventos(ws: WebSocket):
+        fijar(ws.query_params.get('idioma'))
         await ws.accept(subprotocol=SUBPROTOCOLO)
         cola = controlador.bus.suscribir()
 
@@ -359,7 +362,7 @@ def crear_app(controlador, config):
                 if cola.perdidos != avisados:
                     avisados = cola.perdidos
                     await ws.send_json({'tipo': 'aviso', 'perdidos': avisados,
-                                        'texto': 'la vista en vivo perdió eventos; se recarga la lista'})
+                                        'texto': t('la vista en vivo perdió eventos; se recarga la lista')})
                 await ws.send_json(msg)
         except (WebSocketDisconnect, RuntimeError):
             pass
@@ -369,10 +372,11 @@ def crear_app(controlador, config):
 
     @app.websocket('/ws/terminal/{nodo_id}')
     async def ws_terminal(ws: WebSocket, nodo_id: str):
+        fijar(ws.query_params.get('idioma'))
         nodo = controlador.lab.nodo(nodo_id)
         await ws.accept(subprotocol=SUBPROTOCOLO)
         if nodo is None or nodo.tipo.value == 'switch':
-            await ws.close(4404, 'solo PC y routers tienen terminal')
+            await ws.close(4404, t('solo PC y routers tienen terminal'))
             return
         try:
             terminal = await controlador.abrir_terminal(nodo_id)
@@ -387,7 +391,7 @@ def crear_app(controlador, config):
         @app.get('/{ruta:path}', include_in_schema=False)
         async def estaticos(ruta: str):
             if ruta.split('/')[0] in ('api', 'ws'):
-                raise HTTPException(404, 'ruta inexistente')
+                raise HTTPException(404, t('ruta inexistente'))
             destino = os.path.realpath(os.path.join(DIST, ruta))
             if ruta and destino.startswith(os.path.realpath(DIST) + os.sep) and os.path.isfile(destino):
                 return FileResponse(destino)
@@ -423,7 +427,7 @@ async def _puente_pty(ws, controlador, terminal):
                 salida.reanudar = False
                 loop.add_reader(terminal.maestro, legible)
             if not datos:
-                await ws.close(1000, 'terminal cerrada')
+                await ws.close(1000, t('terminal cerrada'))
                 return
             await ws.send_bytes(datos)
 

@@ -12,6 +12,7 @@ import struct
 import termios
 
 from ..captura.sesion_captura import SesionCaptura
+from ..i18n import t
 from ..modelo.a_mininet import planificar
 from ..modelo.topologia import Lab
 from .procesos import matar_sesion
@@ -132,7 +133,7 @@ class Controlador:
     async def guardar_lab(self, lab):
         async with self._candado:
             if self.estado not in (DISENO, ERROR):
-                raise Conflicto('detené la red antes de cambiar la topología')
+                raise Conflicto(t('detené la red antes de cambiar la topología'))
             self.lab = lab
             if self.estado == ERROR:
                 self._cambiar(DISENO)
@@ -140,16 +141,16 @@ class Controlador:
     async def iniciar(self):
         async with self._candado:
             if self.estado not in (DISENO, ERROR):
-                raise Conflicto('la red ya está %s' % self.estado)
+                raise Conflicto(t('la red ya está %s') % self.estado)
             if not self.lab.nodos:
-                raise Conflicto('el laboratorio está vacío')
+                raise Conflicto(t('el laboratorio está vacío'))
             plan = planificar(self.lab)
             red = self.fabrica_red(plan)
             self._cambiar(INICIANDO)
             try:
                 await self.worker.run(red.iniciar)
             except Exception as exc:
-                self._cambiar(ERROR, 'no se pudo iniciar la red: %s' % exc)
+                self._cambiar(ERROR, t('no se pudo iniciar la red: %s') % exc)
                 raise
             self.plan, self.red = plan, red
             self.enlaces_caidos = {e.id for e in self.lab.enlaces if e.desconectado}
@@ -159,7 +160,7 @@ class Controlador:
     async def detener(self):
         async with self._candado:
             if self.estado != ACTIVA:
-                raise Conflicto('la red no está activa')
+                raise Conflicto(t('la red no está activa'))
             self._cambiar(DETENIENDO)
             try:
                 for terminal in list(self.terminales):
@@ -168,7 +169,7 @@ class Controlador:
                 await self._detener_captura()
                 await self.worker.run(self.red.detener)
             except Exception as exc:
-                self._cambiar(ERROR, 'error al detener la red: %s' % exc)
+                self._cambiar(ERROR, t('error al detener la red: %s') % exc)
                 raise
             finally:
                 if self.captura is not None:
@@ -190,7 +191,7 @@ class Controlador:
 
     def _exigir_activa(self):
         if self.estado != ACTIVA:
-            raise Conflicto('primero iniciá la red')
+            raise Conflicto(t('primero iniciá la red'))
 
     # --- acciones ----------------------------------------------------------
 
@@ -198,7 +199,7 @@ class Controlador:
         self._exigir_activa()
         nodo = self.lab.nodo(nodo_id)
         if nodo is None or nodo.tipo.value == 'switch':
-            raise Conflicto('solo PC y routers hacen ping')
+            raise Conflicto(t('solo PC y routers hacen ping'))
         return await self.worker.run(lambda: self.red.ping(nodo_id, destino, cantidad))
 
     # --- funciones estilo Packet Tracer ---------------------------------------
@@ -206,12 +207,12 @@ class Controlador:
     def _exigir_host(self, nodo_id, que):
         nodo = self.lab.nodo(nodo_id)
         if nodo is None or nodo.tipo.value not in ('pc', 'servidor'):
-            raise Conflicto('%s es solo para PC y servidores' % que)
+            raise Conflicto(t('%s es solo para PC y servidores') % que)
         self._exigir_encendido(nodo_id)
 
     def _exigir_encendido(self, nodo_id):
         if nodo_id in self.apagados:
-            raise Conflicto('%s está apagado: encendelo primero' % self.lab.nodo(nodo_id).nombre)
+            raise Conflicto(t('%s está apagado: encendelo primero') % self.lab.nodo(nodo_id).nombre)
 
     async def disparar_pdu(self, origen, destino, protocolo='icmp', puerto=None, ttl=None, tamano=None,
                            cantidad=1):
@@ -220,16 +221,16 @@ class Controlador:
         self._exigir_activa()
         for nodo_id in (origen, destino):
             if self.lab.nodo(nodo_id).tipo.value == 'switch':
-                raise Conflicto('un switch no tiene IP: elegí una PC, un servidor o un router')
+                raise Conflicto(t('un switch no tiene IP: elegí una PC, un servidor o un router'))
         if origen in self.apagados:
             # Como en PT: un equipo apagado no puede mandar nada. El destino apagado sí se prueba
             # (el PDU sale y falla, que es lo que hay que ver).
             return {'codigo': 1, 'ip': None, 'exito': False, 'resultado': 'origen_apagado',
-                    'detalle': '%s está apagado: no puede enviar el PDU.' % self.lab.nodo(origen).nombre,
+                    'detalle': t('%s está apagado: no puede enviar el PDU.') % self.lab.nodo(origen).nombre,
                     'salida': ''}
         ip = await asyncio.to_thread(self.red.ip_de, destino)
         if ip is None:
-            raise Conflicto('%s todavía no tiene IP' % self.lab.nodo(destino).nombre)
+            raise Conflicto(t('%s todavía no tiene IP') % self.lab.nodo(destino).nombre)
         r = await self.worker.run(lambda: self.red.pdu(origen, ip, protocolo, puerto, ttl, tamano, cantidad))
         return {**r, 'ip': ip, 'exito': r['codigo'] == 0}
 
@@ -260,18 +261,18 @@ class Controlador:
 
     async def ipconfig(self, nodo_id):
         self._exigir_activa()
-        self._exigir_host(nodo_id, 'la configuración IP')
+        self._exigir_host(nodo_id, t('la configuración IP'))
         r = await asyncio.to_thread(self.red.ipconfig, nodo_id)
         return {**r, 'dhcp_en_diseno': bool(self.lab.nodo(nodo_id).dhcp)}
 
     async def aplicar_ipconfig(self, nodo_id, modo, ip, gateway, dns):
         self._exigir_activa()
-        self._exigir_host(nodo_id, 'la configuración IP')
+        self._exigir_host(nodo_id, t('la configuración IP'))
         return await self.worker.run(lambda: self.red.aplicar_ipconfig(nodo_id, modo, ip, gateway, dns))
 
     async def navegar(self, nodo_id, url):
         self._exigir_activa()
-        self._exigir_host(nodo_id, 'el navegador web')
+        self._exigir_host(nodo_id, t('el navegador web'))
         return await asyncio.to_thread(self.red.navegar, nodo_id, url)
 
     async def tablas(self, nodo_id):
@@ -282,7 +283,7 @@ class Controlador:
         self._exigir_activa()
         nodo = self.lab.nodo(nodo_id)
         if nodo is None or not nodo.dhcp:
-            raise Conflicto('esa PC no está configurada para pedir IP por DHCP')
+            raise Conflicto(t('esa PC no está configurada para pedir IP por DHCP'))
         return await self.worker.run(lambda: self.red.dhcp(nodo_id))
 
     async def diagnostico(self, nodo_id):
@@ -311,7 +312,7 @@ class Controlador:
         async with self._candado:
             self._exigir_activa()
             if self.captura is not None and self.captura.activa:
-                raise Conflicto('la captura ya está en marcha')
+                raise Conflicto(t('la captura ya está en marcha'))
             if self.captura is not None:
                 await asyncio.to_thread(self.captura.descartar)
                 self.captura = None
@@ -332,7 +333,7 @@ class Controlador:
     async def detener_captura(self):
         async with self._candado:
             if self.captura is None or not self.captura.activa:
-                raise Conflicto('no hay una captura en marcha')
+                raise Conflicto(t('no hay una captura en marcha'))
             await self._detener_captura()
             self.publicar(self.estado_dict())
 
