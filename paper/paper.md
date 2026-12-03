@@ -10,7 +10,7 @@ tags:
   - Python
   - TypeScript
 authors:
-  - name: Miguel Méndez Garabetti
+  - name: Miguel Méndez-Garabetti
     orcid: 0000-0003-0809-8965
     affiliation: "1, 2, 3, 4"
 affiliations:
