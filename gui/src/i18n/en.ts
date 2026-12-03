@@ -342,6 +342,8 @@ export const EN: Record<string, string> = {
   "observaciones no entran en la vista": "observations do not fit in the view",
 
   // ListaEventos
+  "alta": "high",
+  "suelta": "loose",
   "media (reenviado por router)": "medium (forwarded by a router)",
   "baja (traducido por NAT)": "low (translated by NAT)",
   "Capturando en todos los extremos de cada enlace. Generá tráfico (por ejemplo ping -c 1 desde una terminal).": "Capturing at every end of each link. Generate traffic (for example ping -c 1 from a terminal).",

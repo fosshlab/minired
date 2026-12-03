@@ -6,7 +6,7 @@ import { esRuido, etiquetaSimple, nombresDe } from './simple';
 import { tr } from '../i18n';
 
 const CONFIANZA = {
-  alta: 'alta', media: tr("media (reenviado por router)"), baja: tr("baja (traducido por NAT)"), sin_correlacionar: 'suelta',
+  alta: tr("alta"), media: tr("media (reenviado por router)"), baja: tr("baja (traducido por NAT)"), sin_correlacionar: tr("suelta"),
 } as const;
 
 export function ListaEventos() {
