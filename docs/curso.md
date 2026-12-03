@@ -1,10 +1,11 @@
 # Curso de verano 2027
 
-!!! warning "Borrador: datos a confirmar antes de publicar"
-    Completar sede, fechas, modalidad, cupo, requisitos y enlace de inscripción.
+!!! info "Inscripción próximamente"
+    Estamos cerrando sede, fechas y modalidad. Publicaremos aquí los datos y el enlace de
+    inscripción en cuanto estén confirmados.
 
 En **enero de 2027** vamos a dictar un curso introductorio de **redes de computadoras con minired**
-en el marco de la escuela de verano **[NOMBRE DE LA ESCUELA DE VERANO]**.
+en el marco de una escuela de verano.
 
 ## Qué vas a aprender
 
@@ -22,9 +23,9 @@ cualquier persona con conocimientos básicos de computación que quiera entender
 
 | | |
 |---|---|
-| Fechas | [COMPLETAR] |
-| Modalidad y sede | [COMPLETAR] |
-| Duración | [COMPLETAR] |
-| Requisitos | Una computadora con navegador; la VM de laboratorio la proveemos [CONFIRMAR] |
-| Arancel | [COMPLETAR] |
-| Inscripción | [ENLACE DE INSCRIPCIÓN] |
+| Fechas | A confirmar |
+| Modalidad y sede | A confirmar |
+| Duración | A confirmar |
+| Requisitos | Una computadora con navegador |
+| Arancel | A confirmar |
+| Inscripción | Próximamente en esta página |
