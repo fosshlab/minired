@@ -90,6 +90,14 @@ Issues e pull requests são bem-vindos em espanhol, inglês ou português. O có
 espanhol; as traduções ficam em `gui/src/i18n/` e `minired/idiomas/`. Veja
 [Colaborar](https://fosshlab.github.io/minired/pt/colaborar/).
 
+## Como citar
+
+Se você usa o minired em um curso, um trabalho ou uma publicação, os dados para citá-lo estão em
+[CITATION.cff](CITATION.cff); o GitHub os mostra com o botão **"Cite this repository"**. Um DOI do
+Zenodo será adicionado aqui com a primeira versão arquivada.
+
+DOI: (pendente)
+
 ## Licença
 
 Código próprio sob [BSD-3-Clause](LICENSE). Créditos ao Mininet e a outros terceiros em

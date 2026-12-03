@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: "If you use minired, please cite it using the metadata in this file."
+title: "minired"
+type: software
+version: "0.3.0"
+license: BSD-3-Clause
+repository-code: "https://github.com/fosshlab/minired"
+url: "https://fosshlab.github.io/minired/"
+# doi: (concept DOI de Zenodo: completar después de la primera release archivada)
+abstract: >-
+  minired is an educational computer-networking lab: a web interface (React) over a
+  real Mininet network, where students build topologies of PCs, switches, routers and
+  servers in the browser. Its real traffic simulation mode captures every packet at both
+  ends of each link, correlates them and replays them step by step in an OSI view that
+  explains each device's decisions, never inventing packets. It adds Packet Tracer-style
+  tools and CCNA-style exercises (VLAN/802.1Q, inter-VLAN routing, OSPF with FRRouting,
+  DHCP/DNS/HTTP, NAT and ACLs with nftables), with interface and documentation in
+  Spanish, English and Portuguese.
+keywords:
+  - computer networks
+  - networking education
+  - Mininet
+  - network simulation
+  - packet capture
+  - OSI model
+  - Packet Tracer
+  - CCNA
+  - VLAN
+  - OSPF
+  - web interface
+authors:
+  - family-names: "Méndez Garabetti"
+    given-names: "Miguel"
+    affiliation: "FOSSHLab; Universidad Nacional de Cuyo; Universidad Nacional de San Juan; Universidad CAECE (Mar del Plata)"
+    orcid: "https://orcid.org/0000-0003-0809-8965"

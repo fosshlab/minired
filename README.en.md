@@ -88,6 +88,14 @@ Issues and pull requests are welcome in Spanish, English or Portuguese. The code
 translations live in `gui/src/i18n/` and `minired/idiomas/`. See
 [Contribute](https://fosshlab.github.io/minired/en/colaborar/).
 
+## How to cite
+
+If you use minired in a course, a project or a publication, the citation data is in
+[CITATION.cff](CITATION.cff); GitHub shows it through the **"Cite this repository"** button. A
+Zenodo DOI will be added here with the first archived release.
+
+DOI: (pending)
+
 ## License
 
 Own code under [BSD-3-Clause](LICENSE). Credits to Mininet and other third parties in

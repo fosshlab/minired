@@ -1,5 +1,5 @@
 minired
-Copyright (c) 2026, Fosshlab Academy
+Copyright (c) 2026, FOSSHLab
 Distribuido bajo la licencia BSD-3-Clause (ver LICENSE).
 
 Este producto usa como motor, sin incluir ni copiar su código:
@@ -19,5 +19,9 @@ Inspiración (ideas reimplementadas, sin código copiado):
 
 Dependencias de terceros, instaladas aparte con sus propias licencias:
   FastAPI, Starlette, Uvicorn, Pydantic (MIT/BSD); React, React Flow (@xyflow/react),
-  xterm.js, zustand (MIT). Programas invocados como procesos externos: tcpdump (BSD-3-Clause),
-  tshark/Wireshark (GPL-2.0-or-later), Open vSwitch (Apache-2.0).
+  xterm.js y @xterm/addon-fit, zustand (MIT).
+
+Programas invocados como procesos externos (no se incluyen ni se enlazan):
+  tcpdump (BSD-3-Clause), tshark/Wireshark (GPL-2.0-or-later), Open vSwitch (Apache-2.0),
+  FRRouting (GPL-2.0-or-later), dnsmasq (GPL-2.0/GPL-3.0), BusyBox (GPL-2.0),
+  nftables (GPL-2.0), curl (licencia curl, tipo MIT), ethtool (GPL-2.0) e iproute2 (GPL-2.0).

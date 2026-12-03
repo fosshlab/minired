@@ -12,3 +12,10 @@ dist/
 # sitio de documentación compilado
 site/
 _site/
+
+# cobertura, entornos y artículos compilados
+.coverage
+htmlcov/
+.env
+paper/*.pdf
+paper/jats/

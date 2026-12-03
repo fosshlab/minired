@@ -86,6 +86,14 @@ localmente: `pip install mkdocs-material==9.5.49 mkdocs-static-i18n==1.2.3 && mk
   la página usa una CSP estricta.
 - La terminal es una shell root dentro del namespace del nodo: pensado para una VM por estudiante.
 
+## Cómo citar
+
+Si usás minired en un curso, un trabajo o una publicación, los datos para citarlo están en
+[CITATION.cff](CITATION.cff); GitHub los muestra con el botón **"Cite this repository"**. Con la
+primera versión archivada en Zenodo se va a agregar acá el DOI.
+
+DOI: (pendiente)
+
 ## Licencia
 
 Código propio bajo [BSD-3-Clause](LICENSE). Créditos a Mininet y demás terceros en
