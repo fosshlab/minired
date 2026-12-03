@@ -3,13 +3,14 @@ import { useLab } from '../estado/labStore';
 import { Icono, NOMBRE_TIPO } from './iconos';
 import { usePanel } from '../estado/panelStore';
 import type { Herramienta } from '../estado/escenario';
+import { tr } from '../i18n';
 
 const HERRAMIENTAS: { id: Herramienta; icono: string; nombre: string; ayuda: string }[] = [
-  { id: 'seleccionar', icono: '↖', nombre: 'Seleccionar', ayuda: 'Elegir, mover y conectar (Esc)' },
-  { id: 'pdu', icono: '✉', nombre: 'PDU simple', ayuda: 'Clic en el origen y en el destino: envía un ping y lo agrega al escenario' },
-  { id: 'pdu-complejo', icono: '✉⚙', nombre: 'PDU complejo', ayuda: 'Clic en el origen y en el destino: elegís protocolo (ICMP, TCP, UDP), puerto y TTL' },
-  { id: 'lupa', icono: '🔍', nombre: 'Lupa', ayuda: 'Clic en un equipo: tablas ARP, MAC y de rutas (con la red iniciada)' },
-  { id: 'nota', icono: '📝', nombre: 'Nota', ayuda: 'Clic en el lienzo: agrega una nota de texto' },
+  { id: 'seleccionar', icono: '↖', nombre: tr("Seleccionar"), ayuda: tr("Elegir, mover y conectar (Esc)") },
+  { id: 'pdu', icono: '✉', nombre: tr("PDU simple"), ayuda: tr("Clic en el origen y en el destino: envía un ping y lo agrega al escenario") },
+  { id: 'pdu-complejo', icono: '✉⚙', nombre: tr("PDU complejo"), ayuda: tr("Clic en el origen y en el destino: elegís protocolo (ICMP, TCP, UDP), puerto y TTL") },
+  { id: 'lupa', icono: '🔍', nombre: tr("Lupa"), ayuda: tr("Clic en un equipo: tablas ARP, MAC y de rutas (con la red iniciada)") },
+  { id: 'nota', icono: '📝', nombre: tr("Nota"), ayuda: tr("Clic en el lienzo: agrega una nota de texto") },
 ];
 
 const TIPOS: TipoNodo[] = ['pc', 'switch', 'router', 'servidor'];
@@ -21,9 +22,9 @@ export function Paleta() {
   const { herramienta, setHerramienta } = usePanel();
   const diseno = estado === 'diseño' || estado === 'error';
   return (
-    <aside className="paleta" aria-label="Equipos">
-      <div className="paleta-titulo">Herramientas</div>
-      <div className="herramientas" role="radiogroup" aria-label="Herramientas">
+    <aside className="paleta" aria-label={tr("Equipos")}>
+      <div className="paleta-titulo">{tr("Herramientas")}</div>
+      <div className="herramientas" role="radiogroup" aria-label={tr("Herramientas")}>
         {HERRAMIENTAS.map((h) => (
           <button key={h.id} role="radio" aria-checked={herramienta === h.id} aria-label={h.nombre} title={`${h.nombre}: ${h.ayuda}`}
             className={`herramienta${herramienta === h.id ? ' activa' : ''}`} onClick={() => setHerramienta(h.id)}>
@@ -31,10 +32,10 @@ export function Paleta() {
           </button>
         ))}
       </div>
-      <div className="paleta-titulo">Equipos</div>
+      <div className="paleta-titulo">{tr("Equipos")}</div>
       {TIPOS.map((tipo) => (
         <button key={tipo} className="paleta-item" draggable={diseno} disabled={!diseno}
-          title={diseno ? 'Arrastrá al lienzo o hacé clic' : 'Detené la red para editar'}
+          title={diseno ? tr("Arrastrá al lienzo o hacé clic") : tr("Detené la red para editar")}
           onDragStart={(e) => { e.dataTransfer.setData('application/minired-nodo', tipo); e.dataTransfer.effectAllowed = 'copy'; }}
           onClick={() => agregarNodo(tipo, 120 + (nodos.length % 5) * 90, 80 + Math.floor(nodos.length / 5) * 110)}>
           <Icono tipo={tipo} tam={34} />
@@ -42,11 +43,10 @@ export function Paleta() {
         </button>
       ))}
       <p className="paleta-ayuda">
-        {diseno ? 'Para conectar, arrastrá desde el punto verde de un equipo hasta otro.' : 'Red en marcha: el diseño está bloqueado.'}
+        {diseno ? tr("Para conectar, arrastrá desde el punto verde de un equipo hasta otro.") : tr("Red en marcha: el diseño está bloqueado.")}
       </p>
       <p className="paleta-ayuda">
-        Fondo + arrastrar: elegir varios (Shift/Ctrl+clic suma o quita).
-        Mover la vista: botón derecho o espacio + arrastrar.
+        {tr("Fondo + arrastrar: elegir varios (Shift/Ctrl+clic suma o quita). Mover la vista: botón derecho o espacio + arrastrar.")}
       </p>
     </aside>
   );

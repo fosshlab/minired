@@ -1,4 +1,5 @@
 import type { TipoNodo } from '../api/tipos';
+import { tr } from '../i18n';
 
 export function Icono({ tipo, tam = 40 }: { tipo: TipoNodo; tam?: number }) {
   const comun = { width: tam, height: tam, viewBox: '0 0 40 40', 'aria-hidden': true } as const;
@@ -37,4 +38,4 @@ export function Icono({ tipo, tam = 40 }: { tipo: TipoNodo; tam?: number }) {
   );
 }
 
-export const NOMBRE_TIPO: Record<TipoNodo, string> = { pc: 'PC', switch: 'Switch', router: 'Router', servidor: 'Servidor' };
+export const NOMBRE_TIPO: Record<TipoNodo, string> = { pc: 'PC', switch: 'Switch', router: 'Router', servidor: tr("Servidor") };

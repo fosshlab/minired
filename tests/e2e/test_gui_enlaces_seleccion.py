@@ -40,7 +40,8 @@ def pagina():
     with sync_api.sync_playwright() as p:
         chrome = os.environ.get('MINIRED_E2E_CHROME')
         nav = p.chromium.launch(headless=True, **({'executable_path': chrome} if chrome else {}))
-        pag = nav.new_page(viewport={'width': 1440, 'height': 1200})
+        # Navegador en castellano: la GUI elige el idioma del navegador si no hay uno guardado.
+        pag = nav.new_page(viewport={'width': 1440, 'height': 1200}, locale='es-AR')
         errores = []
         pag.on('pageerror', lambda e: errores.append(str(e)))
         pag.goto(URL)

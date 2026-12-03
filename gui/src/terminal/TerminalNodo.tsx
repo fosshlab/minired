@@ -3,6 +3,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { subprotocolos, urlWs } from '../api/cliente';
+import { tr } from '../i18n';
 
 // Terminal de un nodo: bash con PTY dentro de su namespace de red (WS /ws/terminal/<id>).
 export function TerminalNodo({ nodo, visible }: { nodo: string; visible: boolean }) {
@@ -31,8 +32,8 @@ export function TerminalNodo({ nodo, visible }: { nodo: string; visible: boolean
     ws.onopen = () => { setEstado(''); ajustar.current(); term.focus(); };
     ws.onmessage = (m) => term.write(new Uint8Array(m.data as ArrayBuffer));
     ws.onclose = (e) => {
-      setEstado(e.reason ? `cerrada: ${e.reason}` : 'terminal cerrada');
-      term.write('\r\n\x1b[33m[terminal cerrada]\x1b[0m\r\n');
+      setEstado(e.reason ? tr("cerrada: {0}", e.reason) : tr("terminal cerrada"));
+      term.write(tr("\r\n\u001b[33m[terminal cerrada]\u001b[0m\r\n"));
     };
     const datos = term.onData((d) => ws.readyState === WebSocket.OPEN && ws.send(codificador.encode(d)));
     const obs = new ResizeObserver(() => ajustar.current());

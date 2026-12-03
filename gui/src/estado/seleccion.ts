@@ -1,4 +1,5 @@
 import type { Enlace, Nodo } from '../api/tipos';
+import { tr } from '../i18n';
 
 // Selección múltiple del lienzo (rectángulo, Shift/Ctrl+clic). Lógica pura: se prueba con vitest.
 
@@ -69,7 +70,7 @@ export function textoConfirmacion(m: Marcados, lab: { nodos: Nodo[]; enlaces: En
   const nombres = lab.nodos.filter((n) => m.nodos.includes(n.id)).map((n) => n.nombre);
   const nEnlaces = enlacesAfectados(m, lab.enlaces).length;
   const partes = [];
-  if (nombres.length) partes.push(`${nombres.length} equipo${nombres.length > 1 ? 's' : ''} (${nombres.join(', ')})`);
-  if (nEnlaces) partes.push(`${nEnlaces} enlace${nEnlaces > 1 ? 's' : ''}`);
-  return `¿Eliminar ${partes.join(' y ')}? No se puede deshacer.`;
+  if (nombres.length) partes.push(nombres.length > 1 ? tr("{0} equipos ({1})", nombres.length, nombres.join(', ')) : tr("1 equipo ({0})", nombres.join(', ')));
+  if (nEnlaces) partes.push(nEnlaces > 1 ? tr("{0} enlaces", nEnlaces) : tr("1 enlace"));
+  return tr("¿Eliminar {0}? No se puede deshacer.", partes.join(tr(" y ")));
 }

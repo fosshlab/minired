@@ -16,6 +16,7 @@ const PREFIJO: Record<TipoNodo, string> = { pc: 'pc', switch: 's', router: 'r', 
 const GUARDADO = 'minired.lab';
 
 import { desdeSeleccion, NINGUNO, quitarMarcados, unica, type Marcados, type Seleccion } from './seleccion';
+import { tr } from '../i18n';
 export type { Seleccion } from './seleccion';
 
 // Selección única (panel de propiedades) y múltiple (lienzo) siempre coherentes.
@@ -174,13 +175,13 @@ export const useLab = create<EstadoLab>((set, get) => ({
     const b = s.nodos.find((n) => n.id === destino);
     if (!a || !b || a.id === b.id) return;
     if (s.enlaces.some((e) => (e.a.nodo === a.id && e.b.nodo === b.id) || (e.a.nodo === b.id && e.b.nodo === a.id))) {
-      s.avisar(`${a.nombre} y ${b.nombre} ya están conectados`);
+      s.avisar(tr("{0} y {1} ya están conectados", a.nombre, b.nombre));
       return;
     }
     const pa = puertoLibre(a, s.enlaces);
     const pb = puertoLibre(b, s.enlaces);
     if (pa === null || pb === null) {
-      s.avisar(`${(pa === null ? a : b).nombre} no tiene puertos libres`);
+      s.avisar(tr("{0} no tiene puertos libres", (pa === null ? a : b).nombre));
       return;
     }
     const enlace: Enlace = {

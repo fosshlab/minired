@@ -3,9 +3,10 @@ import { useLab } from '../estado/labStore';
 import { predicado, useSimulacion } from '../estado/simulacionStore';
 import { colorProtocolo, etiquetaProtocolo } from './reproductor';
 import { esRuido, etiquetaSimple, nombresDe } from './simple';
+import { tr } from '../i18n';
 
 const CONFIANZA = {
-  alta: 'alta', media: 'media (reenviado por router)', baja: 'baja (traducido por NAT)', sin_correlacionar: 'suelta',
+  alta: 'alta', media: tr("media (reenviado por router)"), baja: tr("baja (traducido por NAT)"), sin_correlacionar: 'suelta',
 } as const;
 
 export function ListaEventos() {
@@ -32,8 +33,8 @@ export function ListaEventos() {
     return (
       <div className="lista-vacia">
         {captura?.activa
-          ? 'Capturando en todos los extremos de cada enlace. Generá tráfico (por ejemplo ping -c 1 desde una terminal).'
-          : 'Activá Simulación con la red en marcha para capturar el tráfico real.'}
+          ? tr("Capturando en todos los extremos de cada enlace. Generá tráfico (por ejemplo ping -c 1 desde una terminal).")
+          : tr("Activá Simulación con la red en marcha para capturar el tráfico real.")}
       </div>
     );
   }
@@ -48,13 +49,13 @@ export function ListaEventos() {
       <div className="lista-eventos simple" ref={contenedor}>
         <table>
           <thead>
-            <tr><th>#</th><th>Tiempo</th><th>Último dispositivo</th><th>En dispositivo</th><th>Tipo</th><th>Qué pasa</th></tr>
+            <tr><th>#</th><th>{tr("Tiempo")}</th><th>{tr("Último dispositivo")}</th><th>{tr("En dispositivo")}</th><th>{tr("Tipo")}</th><th>{tr("Qué pasa")}</th></tr>
           </thead>
           <tbody>
             {visibles.map((o, i) => (
               <tr key={o.id} className={clase(o.id)} onClick={() => elegir(o.id)}>
                 <td>{i + 1}</td>
-                <td className="num">{(o.t_us / 1000).toFixed(1)} ms</td>
+                <td className="num">{(o.t_us / 1000).toFixed(1)} {tr("ms")}</td>
                 <td>{nombre(o.emisor)}</td>
                 <td><b>{nombre(o.nodo)}</b></td>
                 <td>{chip(o)}</td>
@@ -63,7 +64,7 @@ export function ListaEventos() {
             ))}
           </tbody>
         </table>
-        {ocultas > 0 && <p className="tenue nota-fondo">{ocultas} de tráfico de fondo ocultas (Hello de OSPF, verificaciones ARP). Marcá "Tráfico de fondo" para verlas.</p>}
+        {ocultas > 0 && <p className="tenue nota-fondo">{ocultas} {tr("de tráfico de fondo ocultas (Hello de OSPF, verificaciones ARP). Marcá \"Tráfico de fondo\" para verlas.")}</p>}
       </div>
     );
   }
@@ -73,8 +74,8 @@ export function ListaEventos() {
     <div className="lista-eventos" ref={contenedor}>
       <table>
         <thead>
-          <tr><th>No.</th><th>Tiempo</th><th>Origen</th><th>Destino</th><th>Protocolo</th><th>Largo</th><th>Info</th>
-            <th>Cruce</th><th>Paquete</th><th>Correlación</th></tr>
+          <tr><th>{tr("No.")}</th><th>{tr("Tiempo")}</th><th>{tr("Origen")}</th><th>{tr("Destino")}</th><th>{tr("Protocolo")}</th><th>{tr("Largo")}</th><th>{tr("Info")}</th>
+            <th>{tr("Cruce")}</th><th>{tr("Paquete")}</th><th>{tr("Correlación")}</th></tr>
         </thead>
         <tbody>
           {visibles.map((o) => {
@@ -91,7 +92,7 @@ export function ListaEventos() {
                 <td className="num">{o.largo}</td>
                 <td>{r.info}</td>
                 <td><b>{nombre(o.emisor)}</b> → <b>{nombre(o.nodo)}</b> <span className="tenue">({o.intf})</span></td>
-                <td>{o.paquete}{o.profundidad ? ` · salto ${o.profundidad}` : ''}</td>
+                <td>{o.paquete}{o.profundidad ? tr(" · salto {0}", o.profundidad) : ''}</td>
                 <td className={`conf-${o.confianza}`}>{CONFIANZA[o.confianza]}</td>
               </tr>
             );

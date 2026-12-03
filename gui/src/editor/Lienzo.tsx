@@ -17,6 +17,7 @@ import { ListaPdu } from './ListaPdu';
 import { DialogoPduComplejo } from './PduComplejo';
 import { Lupa } from './Lupa';
 import { confirmarYBorrar } from './PanelPropiedades';
+import { tr } from '../i18n';
 
 const tiposNodo = { red: NodoRed, nota: NotaLienzo };
 const tiposArista = { enlace: AristaEnlace };
@@ -123,9 +124,9 @@ export function Lienzo() {
       const pdu = agregarPdu(pduOrigen, n.id);
       setPduOrigen(null);
       if (lab.estadoRed === 'activa') dispararPdu(pdu);
-      else avisar(`PDU agregado al escenario. Se dispara con la red iniciada.`, 'info');
+      else avisar(tr("PDU agregado al escenario. Se dispara con la red iniciada."), 'info');
     } else if (herramienta === 'lupa') {
-      if (lab.estadoRed !== 'activa') { avisar('Iniciá la red para inspeccionar las tablas de los equipos.'); return; }
+      if (lab.estadoRed !== 'activa') { avisar(tr("Iniciá la red para inspeccionar las tablas de los equipos.")); return; }
       setLupa(n.id);
     }
   };
@@ -194,16 +195,16 @@ export function Lienzo() {
       </ReactFlow>
       {herramienta === 'pdu' && (
         <div className="aviso-herramienta">
-          {pduOrigen ? 'PDU simple: ahora hacé clic en el equipo de DESTINO.' : 'PDU simple: hacé clic en el equipo de ORIGEN.'} Esc para salir.
+          {pduOrigen ? tr("PDU simple: ahora hacé clic en el equipo de DESTINO.") : tr("PDU simple: hacé clic en el equipo de ORIGEN.")} {tr("Esc para salir.")}
         </div>
       )}
       {herramienta === 'pdu-complejo' && (
         <div className="aviso-herramienta">
-          {pduOrigen ? 'PDU complejo: ahora hacé clic en el equipo de DESTINO.' : 'PDU complejo: hacé clic en el equipo de ORIGEN.'} Esc para salir.
+          {pduOrigen ? tr("PDU complejo: ahora hacé clic en el equipo de DESTINO.") : tr("PDU complejo: hacé clic en el equipo de ORIGEN.")} {tr("Esc para salir.")}
         </div>
       )}
-      {herramienta === 'lupa' && <div className="aviso-herramienta">Lupa: hacé clic en un equipo para ver sus tablas. Esc para salir.</div>}
-      {herramienta === 'nota' && <div className="aviso-herramienta">Nota: hacé clic en el lugar del lienzo donde va la nota.</div>}
+      {herramienta === 'lupa' && <div className="aviso-herramienta">{tr("Lupa: hacé clic en un equipo para ver sus tablas. Esc para salir.")}</div>}
+      {herramienta === 'nota' && <div className="aviso-herramienta">{tr("Nota: hacé clic en el lugar del lienzo donde va la nota.")}</div>}
       <ListaPdu />
       <Lupa />
       <DialogoPduComplejo />

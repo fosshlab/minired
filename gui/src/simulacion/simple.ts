@@ -1,4 +1,5 @@
 import type { Lab, Observacion } from '../api/tipos';
+import { tr } from '../i18n';
 
 // Modo SIMPLE: el mismo tráfico real, presentado como en Packet Tracer (sin inventar paquetes).
 // - Cada observación es un salto: con tcpdump -Q in, cada frame aparece una sola vez,
@@ -42,50 +43,50 @@ export function nombresDe(lab: Lab, observaciones: Observacion[] = []): Nombres 
 // Tráfico de fondo: lo genera la red sola y distrae del ejercicio.
 export function esRuido(o: Observacion): string | null {
   const r = o.resumen;
-  if (r.ospf?.tipo === 1) return 'Hello de OSPF (cada 10 s)';
-  if (r.arp && r.arp.op === 1 && r.eth && r.eth.dst !== 'ff:ff:ff:ff:ff:ff') return 'verificación ARP de Linux';
+  if (r.ospf?.tipo === 1) return tr("Hello de OSPF (cada 10 s)");
+  if (r.arp && r.arp.op === 1 && r.eth && r.eth.dst !== 'ff:ff:ff:ff:ff:ff') return tr("verificación ARP de Linux");
   if (r.capas.includes('ipv6')) return 'IPv6';
   return null;
 }
 
 const DHCP = ['', 'Discover', 'Offer', 'Request', 'Decline', 'ACK', 'NAK', 'Release', 'Inform'];
 const DHCP_QUE: Record<number, string> = {
-  1: 'busca un servidor', 2: 'ofrece una IP', 3: 'pide la IP ofrecida', 5: 'confirma la IP',
+  1: tr("busca un servidor"), 2: tr("ofrece una IP"), 3: tr("pide la IP ofrecida"), 5: tr("confirma la IP"),
 };
 
 export function etiquetaSimple(o: Observacion, nombres: Nombres): string {
   const r = o.resumen;
   const n = (ip: string) => nombres.porIp.get(ip) ?? ip;
   if (r.arp) {
-    return r.arp.op === 1 ? `ARP: ¿quién tiene ${r.arp.tpa}? (pregunta ${n(r.arp.spa)})`
-      : `ARP: ${r.arp.spa} está en ${nombres.porMac.get(r.arp.sha) ?? r.arp.sha}`;
+    return r.arp.op === 1 ? tr("ARP: ¿quién tiene {0}? (pregunta {1})", r.arp.tpa, n(r.arp.spa))
+      : tr("ARP: {0} está en {1}", r.arp.spa, nombres.porMac.get(r.arp.sha) ?? r.arp.sha);
   }
   if (r.dhcp) {
     const t = r.dhcp.tipo ?? 0;
-    const quien = t === 1 || t === 3 ? (nombres.porMac.get(r.dhcp.chaddr) ?? 'el cliente') : (r.ip ? n(r.ip.src) : 'el servidor');
+    const quien = t === 1 || t === 3 ? (nombres.porMac.get(r.dhcp.chaddr) ?? tr("el cliente")) : (r.ip ? n(r.ip.src) : tr("el servidor"));
     const ip = t === 2 || t === 5 ? ` ${r.dhcp.yiaddr}` : '';
-    return `DHCP ${DHCP[t] ?? 'BOOTP'}: ${quien} ${DHCP_QUE[t] ?? ''}${ip}`.trim();
+    return tr("DHCP {0}: {1} {2}{3}", DHCP[t] ?? 'BOOTP', quien, DHCP_QUE[t] ?? '', ip).trim();
   }
-  if (r.dns) return r.dns.respuesta ? `DNS: respuesta para ${r.dns.nombre ?? '?'}` : `DNS: ¿${r.dns.nombre ?? '?'}?`;
+  if (r.dns) return r.dns.respuesta ? tr("DNS: respuesta para {0}", r.dns.nombre ?? '?') : tr("DNS: ¿{0}?", r.dns.nombre ?? '?');
   if (r.http) return `HTTP ${r.http.linea.split(' ').slice(0, 2).join(' ')}`;
-  if (r.ospf) return `OSPF ${['', 'Hello', 'Descripción de BD', 'Pedido de LS', 'Actualización de LS', 'Acuse de LS'][r.ospf.tipo] ?? ''} de ${n(r.ip!.src)}`.trim();
+  if (r.ospf) return tr("OSPF {0} de {1}", ['', 'Hello', tr("Descripción de BD"), tr("Pedido de LS"), tr("Actualización de LS"), tr("Acuse de LS")][r.ospf.tipo] ?? '', n(r.ip!.src)).trim();
   if (r.icmp && r.ip) {
     // Después de un NAT la dirección cambió de verdad: se muestra la real y se avisa.
-    const nat = o.confianza === 'baja' ? ' (traducido por NAT)' : '';
+    const nat = o.confianza === 'baja' ? tr(" (traducido por NAT)") : '';
     const de = n(r.ip.src);
     const a = n(r.ip.dst);
-    if (nat) return `${r.icmp.tipo === 8 ? 'Eco ICMP' : r.icmp.tipo === 0 ? 'Respuesta de eco' : 'ICMP'} ${de} → ${a}${nat}`;
-    if (r.icmp.tipo === 8) return `Eco ICMP ${de} → ${a}`;
-    if (r.icmp.tipo === 0) return `Respuesta de eco ${de} → ${a}`;
-    if (r.icmp.tipo === 3) return `ICMP: destino inalcanzable (avisa ${de})`;
-    if (r.icmp.tipo === 11) return `ICMP: TTL excedido (avisa ${de})`;
-    return `ICMP tipo ${r.icmp.tipo} ${de} → ${a}`;
+    if (nat) return `${r.icmp.tipo === 8 ? tr("Eco ICMP") : r.icmp.tipo === 0 ? tr("Respuesta de eco") : 'ICMP'} ${de} → ${a}${nat}`;
+    if (r.icmp.tipo === 8) return tr("Eco ICMP {0} → {1}", de, a);
+    if (r.icmp.tipo === 0) return tr("Respuesta de eco {0} → {1}", de, a);
+    if (r.icmp.tipo === 3) return tr("ICMP: destino inalcanzable (avisa {0})", de);
+    if (r.icmp.tipo === 11) return tr("ICMP: TTL excedido (avisa {0})", de);
+    return tr("ICMP tipo {0} {1} → {2}", r.icmp.tipo, de, a);
   }
   if (r.tcp && r.ip) {
     const b = r.tcp.banderas;
-    const que = b === 'S' ? 'abre conexión (SYN)' : b.includes('S') ? 'acepta (SYN-ACK)' : b.includes('F') ? 'cierra (FIN)' : 'datos/ACK';
-    return `TCP ${n(r.ip.src)} → ${n(r.ip.dst)}: ${que}`;
+    const que = b === 'S' ? tr("abre conexión (SYN)") : b.includes('S') ? tr("acepta (SYN-ACK)") : b.includes('F') ? tr("cierra (FIN)") : 'datos/ACK';
+    return tr("TCP {0} → {1}: {2}", n(r.ip.src), n(r.ip.dst), que);
   }
-  if (r.udp && r.ip) return `UDP ${n(r.ip.src)} → ${n(r.ip.dst)} puerto ${r.udp.dport}`;
+  if (r.udp && r.ip) return tr("UDP {0} → {1} puerto {2}", n(r.ip.src), n(r.ip.dst), r.udp.dport);
   return r.info;
 }

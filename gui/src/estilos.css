@@ -38,6 +38,7 @@ input, select { font: inherit; border: 1px solid var(--borde); border-radius: 6p
 .estado-iniciando, .estado-deteniendo { background: #fef9c3; color: #854d0e; }
 .estado-error { background: #fee2e2; color: #991b1b; }
 .desconectado { color: var(--peligro); font-size: 13px; }
+.barra .idioma { margin-left: auto; }
 .sin-token { padding: 40px; font-size: 16px; }
 
 .mensaje { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; border-bottom: 1px solid var(--borde); }

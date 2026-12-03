@@ -1,4 +1,5 @@
 import type { EstadoRed, Nodo, Nota, OpcionesPdu, PduSimple } from '../api/tipos';
+import { tr } from '../i18n';
 
 // Lógica pura de las herramientas estilo Packet Tracer: PDU simple, notas y luces de enlace.
 
@@ -11,8 +12,8 @@ function siguiente(prefijo: string, usados: string[]) {
 
 // Un PDU va entre equipos con IP: un switch no puede ser origen ni destino.
 export function motivoNoExtremo(nodo: Nodo | undefined): string | null {
-  if (!nodo) return 'equipo inexistente';
-  if (nodo.tipo === 'switch') return `${nodo.nombre} es un switch: no tiene IP para hacer ping. Elegí una PC, un servidor o un router.`;
+  if (!nodo) return tr("equipo inexistente");
+  if (nodo.tipo === 'switch') return tr("{0} es un switch: no tiene IP para hacer ping. Elegí una PC, un servidor o un router.", nodo.nombre);
   return null;
 }
 
@@ -45,10 +46,10 @@ export function errorOpcionesPdu(o: OpcionesPdu): string | null {
   const entero = (v: number | null | undefined, min: number, max: number) =>
     v == null || (Number.isInteger(v) && v >= min && v <= max);
   if (o.protocolo && o.protocolo !== 'icmp' && (o.puerto == null || !entero(o.puerto, 1, 65535)))
-    return 'El puerto de destino va de 1 a 65535.';
-  if (!entero(o.ttl, 1, 255)) return 'El TTL va de 1 a 255.';
-  if (!entero(o.tamano, 0, 1400)) return 'El tamaño va de 0 a 1400 bytes.';
-  if (!entero(o.cantidad, 1, 5)) return 'La cantidad va de 1 a 5.';
+    return tr("El puerto de destino va de 1 a 65535.");
+  if (!entero(o.ttl, 1, 255)) return tr("El TTL va de 1 a 255.");
+  if (!entero(o.tamano, 0, 1400)) return tr("El tamaño va de 0 a 1400 bytes.");
+  if (!entero(o.cantidad, 1, 5)) return tr("La cantidad va de 1 a 5.");
   return null;
 }
 

@@ -7,6 +7,7 @@ import { colorProtocolo, etiquetaProtocolo } from '../simulacion/reproductor';
 import { colorLuz } from '../estado/escenario';
 import { usePanel } from '../estado/panelStore';
 import { etiquetaSimple, nombresDe } from '../simulacion/simple';
+import { tr } from '../i18n';
 
 export type AristaFlujo = Edge<{ enlace: Enlace; caido?: boolean }, 'enlace'>;
 
@@ -70,7 +71,7 @@ export function AristaEnlace({ id, source, target, data, selected }: EdgeProps<A
   const luz = (color: typeof luzA, x: number, y: number, extremo: string) => color && (
     <circle cx={x} cy={y} r="5" data-extremo={extremo}
       className={`luz luz-${color}${color === 'roja' ? ' puerto-caido' : ''}`}>
-      <title>{color === 'verde' ? 'Puerto arriba' : color === 'ambar' ? 'Puerto iniciando' : 'Puerto caído'}</title>
+      <title>{color === 'verde' ? tr("Puerto arriba") : color === 'ambar' ? tr("Puerto iniciando") : tr("Puerto caído")}</title>
     </circle>
   );
 
@@ -78,7 +79,7 @@ export function AristaEnlace({ id, source, target, data, selected }: EdgeProps<A
     <g className={`arista${selected ? ' seleccionada' : ''}${activo ? ' activa' : ''}${caida ? ' caida' : ''}`}>
       <path d={`M${pa.x},${pa.y} L${pb.x},${pb.y}`} className="arista-zona" />
       <path id={`arista-${id}`} d={`M${pa.x},${pa.y} L${pb.x},${pb.y}`} className="arista-linea" />
-      {caida && <title>{data.enlace.desconectado && estadoRed !== 'activa' ? 'Cable desconectado (arranca caído)' : 'Enlace caído'}</title>}
+      {caida && <title>{data.enlace.desconectado && estadoRed !== 'activa' ? tr("Cable desconectado (arranca caído)") : tr("Enlace caído")}</title>}
       {luz(luzA, pa.x + ux * 9, pa.y + uy * 9, 'a')}
       {luz(luzB, pb.x - ux * 9, pb.y - uy * 9, 'b')}
       {largo > 90 && (
@@ -102,7 +103,7 @@ export function AristaEnlace({ id, source, target, data, selected }: EdgeProps<A
         return (
           <g key={o.id} transform={`translate(${x - 21},${y - 12})`} className="sobre"
             onClick={(e) => { e.stopPropagation(); elegir(o.id); }}>
-            <title>{`${vista === 'simple' ? etiquetaSimple(o, nombresDe({ version: 1, nodos, enlaces: enlacesLab })) : o.resumen.info}${suelta ? ' (observación suelta: sin origen correlacionado)' : ''}`}</title>
+            <title>{`${vista === 'simple' ? etiquetaSimple(o, nombresDe({ version: 1, nodos, enlaces: enlacesLab })) : o.resumen.info}${suelta ? tr(" (observación suelta: sin origen correlacionado)") : ''}`}</title>
             <rect width="42" height="24" rx="4" fill={suelta ? '#fff' : color} stroke={seleccion === o.id ? '#111' : color}
               strokeWidth={seleccion === o.id ? 3 : 2} strokeDasharray={suelta ? '4 3' : undefined} />
             <text x="21" y="16" textAnchor="middle" className="sobre-texto" fill={suelta ? color : '#fff'}>

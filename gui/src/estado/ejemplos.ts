@@ -1,4 +1,5 @@
 import type { Lab } from '../api/tipos';
+import { tr } from '../i18n';
 
 // Laboratorios de ejemplo. Los de la etapa 3 son los mismos que validan las pruebas con root
 // (tests/escenarios.py), con posiciones para el dibujo.
@@ -91,9 +92,9 @@ const natAcl: Lab = {
 };
 
 export const EJEMPLOS: { titulo: string; lab: Lab }[] = [
-  { titulo: '3 PC + switch (ARP e ICMP)', lab: ejemplo3Pc },
-  { titulo: 'VLAN, troncal e inter-VLAN', lab: vlan },
-  { titulo: 'Dos routers FRR con OSPF', lab: ospf },
-  { titulo: 'DHCP, DNS y HTTP', lab: servicios },
-  { titulo: 'NAT y ACL', lab: natAcl },
+  { titulo: tr("3 PC + switch (ARP e ICMP)"), lab: ejemplo3Pc },
+  { titulo: tr("VLAN, troncal e inter-VLAN"), lab: vlan },
+  { titulo: tr("Dos routers FRR con OSPF"), lab: ospf },
+  { titulo: tr("DHCP, DNS y HTTP"), lab: servicios },
+  { titulo: tr("NAT y ACL"), lab: natAcl },
 ];

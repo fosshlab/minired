@@ -16,6 +16,11 @@ import { PanelOsi } from './simulacion/PanelOsi';
 import { TerminalNodo } from './terminal/TerminalNodo';
 import { VentanaEscritorio } from './editor/Escritorio';
 import type { LuzExtremo } from './api/tipos';
+import { cambiarIdioma, idioma, IDIOMAS, tr, type Idioma } from './i18n';
+
+const NOMBRE_ESTADO: Record<string, string> = {
+  'diseño': tr("diseño"), iniciando: tr("iniciando"), activa: tr("activa"), deteniendo: tr("deteniendo"), error: tr("error"),
+};
 
 function procesarEvento(e: Evento) {
   const lab = useLab.getState();
@@ -102,7 +107,7 @@ export function App() {
   const abrirJson = async (f: File) => manejar(async () => {
     const datos = JSON.parse(await f.text()) as Lab;
     const r = await api.post<{ ok: boolean; errores: string[] }>('/api/lab/validar', datos);
-    if (!r.ok) throw new ErrorApi('El archivo no es un laboratorio válido', 422, r.errores);
+    if (!r.ok) throw new ErrorApi(tr("El archivo no es un laboratorio válido"), 422, r.errores);
     cargar(datos);
   });
 
@@ -110,46 +115,50 @@ export function App() {
   const nombre = (id: string) => nodos.find((n) => n.id === id)?.nombre ?? id;
 
   if (!token) {
-    return <div className="sin-token">Abrí la dirección completa que mostró <code>sudo minired gui</code> (incluye <code>#token=…</code>).</div>;
+    return <div className="sin-token">{tr("Abrí la dirección completa que mostró")} <code>{tr("sudo minired gui")}</code> {tr("(incluye")} <code>{tr("#token=…")}</code>).</div>;
   }
 
   return (
     <div className="app">
       <header className="barra">
-        <span className="marca">minired</span>
+        <span className="marca">{tr("minired")}</span>
         <div className="grupo">
-          <button disabled={!diseno} onClick={() => cargar({ version: 1, nodos: [], enlaces: [] })}>Nuevo</button>
-          <select disabled={!diseno} value="" aria-label="Cargar un ejemplo"
+          <button disabled={!diseno} onClick={() => cargar({ version: 1, nodos: [], enlaces: [] })}>{tr("Nuevo")}</button>
+          <select disabled={!diseno} value="" aria-label={tr("Cargar un ejemplo")}
             onChange={(e) => { const ej = EJEMPLOS[Number(e.target.value)]; if (ej) cargar(structuredClone(ej.lab)); }}>
-            <option value="" disabled>Ejemplos…</option>
+            <option value="" disabled>{tr("Ejemplos…")}</option>
             {EJEMPLOS.map((ej, n) => <option key={ej.titulo} value={n}>{ej.titulo}</option>)}
           </select>
-          <button disabled={!diseno} onClick={() => archivo.current?.click()}>Abrir…</button>
-          <button onClick={guardarJson}>Guardar</button>
+          <button disabled={!diseno} onClick={() => archivo.current?.click()}>{tr("Abrir…")}</button>
+          <button onClick={guardarJson}>{tr("Guardar")}</button>
           <input ref={archivo} type="file" accept=".json,application/json" hidden
             onChange={(e) => { const f = e.target.files?.[0]; if (f) abrirJson(f); e.target.value = ''; }} />
         </div>
         <div className="grupo">
-          <span className={`estado estado-${estadoRed}`}>Red: {estadoRed}</span>
+          <span className={`estado estado-${estadoRed}`}>{tr("Red:")} {NOMBRE_ESTADO[estadoRed] ?? estadoRed}</span>
           {diseno
-            ? <button className="primario" onClick={iniciar}>▶ Iniciar red</button>
-            : <button onClick={detener} disabled={estadoRed !== 'activa'}>■ Detener red</button>}
+            ? <button className="primario" onClick={iniciar}>{tr("▶ Iniciar red")}</button>
+            : <button onClick={detener} disabled={estadoRed !== 'activa'}>{tr("■ Detener red")}</button>}
           <button className={simActivo ? 'sim-on' : ''} disabled={estadoRed !== 'activa'} onClick={alternarSimulacion}
-            aria-pressed={simActivo} title="Captura el tráfico real en cada extremo de cada enlace y lo reproduce paso a paso">
-            {simActivo ? (captura?.activa ? '● Simulación: capturando' : 'Simulación (captura detenida)') : 'Simulación'}
+            aria-pressed={simActivo} title={tr("Captura el tráfico real en cada extremo de cada enlace y lo reproduce paso a paso")}>
+            {simActivo ? (captura?.activa ? tr("● Simulación: capturando") : tr("Simulación (captura detenida)")) : tr("Simulación")}
           </button>
           <button disabled={!captura} onClick={() => manejar(() => api.descargar('/api/captura/pcap', 'minired-captura.pcapng'))}>
-            Descargar PCAP
+            {tr("Descargar PCAP")}
           </button>
         </div>
-        {!conectado && <span className="desconectado">sin conexión con el servidor…</span>}
+        {!conectado && <span className="desconectado">{tr("sin conexión con el servidor…")}</span>}
+        <select className="idioma" value={idioma} aria-label={tr("Idioma")} title={tr("Idioma")}
+          onChange={(e) => cambiarIdioma(e.target.value as Idioma)}>
+          {IDIOMAS.map((i) => <option key={i.codigo} value={i.codigo}>{i.nombre}</option>)}
+        </select>
       </header>
 
       {(mensaje || errorRed) && (
         <div className={`mensaje mensaje-${mensaje?.tipo ?? 'error'}`} role="alert">
           <span>{mensaje?.texto ?? errorRed}</span>
           {mensaje?.detalles?.length ? <ul>{mensaje.detalles.map((d) => <li key={d}>{d}</li>)}</ul> : null}
-          <button className="cerrar" onClick={() => useLab.setState({ mensaje: null, errorRed: null })} aria-label="Cerrar">✕</button>
+          <button className="cerrar" onClick={() => useLab.setState({ mensaje: null, errorRed: null })} aria-label={tr("Cerrar")}>✕</button>
         </div>
       )}
 
@@ -162,12 +171,12 @@ export function App() {
       <section className="inferior">
         <nav className="pestanas">
           <button className={pestana === 'eventos' ? 'activa' : ''} onClick={() => setPestana('eventos')}>
-            Eventos {captura ? `(${nObservaciones})` : ''}
+            {tr("Eventos")} {captura ? `(${nObservaciones})` : ''}
           </button>
           {terminales.map((t) => (
             <span key={t} className={`pestana-term ${pestana === t ? 'activa' : ''}`}>
-              <button onClick={() => setPestana(t)}>Terminal {nombre(t)}</button>
-              <button className="cerrar" onClick={() => cerrarTerminal(t)} aria-label={`Cerrar terminal ${nombre(t)}`}>✕</button>
+              <button onClick={() => setPestana(t)}>{tr("Terminal")} {nombre(t)}</button>
+              <button className="cerrar" onClick={() => cerrarTerminal(t)} aria-label={tr("Cerrar terminal {0}", nombre(t))}>✕</button>
             </span>
           ))}
         </nav>

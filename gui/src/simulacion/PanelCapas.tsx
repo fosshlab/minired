@@ -4,6 +4,7 @@ import type { Campo, DetalleCapas } from '../api/tipos';
 import { useLab } from '../estado/labStore';
 import { useSimulacion } from '../estado/simulacionStore';
 import { EXPLICACIONES } from './explicaciones';
+import { tr } from '../i18n';
 
 const ABIERTAS_INICIO = new Set(['eth', 'vlan', 'arp', 'ip', 'icmp', 'udp', 'tcp', 'dhcp', 'dns', 'http', 'ospf']);
 
@@ -32,27 +33,26 @@ export function PanelCapas() {
   return (
     <div className="panel-capas">
       <div className="capas-cabecera">
-        <h3>Paquete {obs.paquete} · {obs.id}</h3>
-        <button className="cerrar" onClick={() => elegir(null)} aria-label="Cerrar detalle">✕</button>
+        <h3>{tr("Paquete")} {obs.paquete} · {obs.id}</h3>
+        <button className="cerrar" onClick={() => elegir(null)} aria-label={tr("Cerrar detalle")}>✕</button>
       </div>
       <p className="tenue">
-        Capturado al llegar a <code>{obs.intf}</code> ({nombre(obs.nodo)}), enviado por {nombre(obs.emisor)} por el enlace {obs.enlace}.
-        Frame {obs.pcap.n} de <code>{obs.pcap.archivo}</code>.
+        {tr("Capturado al llegar a")} <code>{obs.intf}</code> ({nombre(obs.nodo)}{tr("), enviado por")} {nombre(obs.emisor)} {tr("por el enlace")} {obs.enlace}{tr(". Frame")} {obs.pcap.n} {tr("de")} <code>{obs.pcap.archivo}</code>.
       </p>
       {obs.confianza === 'sin_correlacionar' && (
-        <p className="aviso">Observación suelta: no se encontró por dónde entró este frame al equipo que lo envió. Se muestra sola, sin inventar un camino.</p>
+        <p className="aviso">{tr("Observación suelta: no se encontró por dónde entró este frame al equipo que lo envió. Se muestra sola, sin inventar un camino.")}</p>
       )}
       {obs.confianza === 'media' && (
-        <p className="tenue">Correlacionado a través de un router: mismo paquete IP con TTL una unidad menor y MAC nuevas.</p>
+        <p className="tenue">{tr("Correlacionado a través de un router: mismo paquete IP con TTL una unidad menor y MAC nuevas.")}</p>
       )}
       {obs.confianza === 'baja' && (
-        <p className="tenue">Correlacionado a través de un router con NAT: cambió una dirección IP (y el puerto o el identificador ICMP); coinciden la identificación IP, el largo y los datos.</p>
+        <p className="tenue">{tr("Correlacionado a través de un router con NAT: cambió una dirección IP (y el puerto o el identificador ICMP); coinciden la identificación IP, el largo y los datos.")}</p>
       )}
       {obs.resumen.vlan && (
-        <p className="tenue">Viaja con etiqueta 802.1Q de la VLAN {obs.resumen.vlan.id}: este enlace es una troncal.</p>
+        <p className="tenue">{tr("Viaja con etiqueta 802.1Q de la VLAN")} {obs.resumen.vlan.id}{tr(": este enlace es una troncal.")}</p>
       )}
       {error && <p className="aviso">{error}</p>}
-      {!detalle && !error && <p className="tenue">Decodificando con tshark…</p>}
+      {!detalle && !error && <p className="tenue">{tr("Decodificando con tshark…")}</p>}
       {detalle && (
         <>
           <div className="capas">
@@ -92,7 +92,7 @@ function Hex({ hex, resaltado }: { hex: string; resaltado: [number, number] | nu
   for (let i = 0; i < bytes.length; i += 16) filas.push(i);
   const marcado = (i: number) => resaltado !== null && i >= resaltado[0] && i < resaltado[0] + resaltado[1];
   return (
-    <div className="hex" aria-label="Bytes del frame">
+    <div className="hex" aria-label={tr("Bytes del frame")}>
       {filas.map((ini) => (
         <div key={ini} className="hex-fila">
           <span className="hex-off">{ini.toString(16).padStart(4, '0')}</span>

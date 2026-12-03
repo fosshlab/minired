@@ -1,4 +1,5 @@
 import type { Observacion } from '../api/tipos';
+import { tr } from '../i18n';
 
 // Filtro de visualización del modo AVANZADO: un subconjunto de la sintaxis de Wireshark.
 //   protocolos:  eth arp ip icmp udp tcp dhcp dns http ospf vlan
@@ -23,7 +24,7 @@ function tokens(texto: string): string[] {
     m = re.exec(texto);
     if (!m) {
       if (texto.slice(antes).trim() === '') break;
-      throw new ErrorFiltro(`no entiendo "${texto.slice(antes).trim()}"`);
+      throw new ErrorFiltro(tr("no entiendo \"{0}\"", texto.slice(antes).trim()));
     }
     r.push(m[1]);
   }
@@ -52,7 +53,7 @@ function comparar(a: string | number, op: string, b: string): boolean {
   const num = typeof a === 'number';
   const x = num ? a : String(a).toLowerCase();
   const y = num ? Number(b) : b.toLowerCase();
-  if (num && Number.isNaN(y)) throw new ErrorFiltro(`"${b}" no es un número`);
+  if (num && Number.isNaN(y)) throw new ErrorFiltro(tr("\"{0}\" no es un número", b));
   switch (op) {
     case '==': return x === y;
     case '!=': return x !== y;
@@ -100,19 +101,19 @@ export function compilarFiltro(texto: string): Pred {
   }
   function primario(): Pred {
     const tok = tomar();
-    if (tok === undefined) throw new ErrorFiltro('el filtro termina antes de tiempo');
+    if (tok === undefined) throw new ErrorFiltro(tr("el filtro termina antes de tiempo"));
     if (tok === '(') {
       const p = o();
-      if (tomar() !== ')') throw new ErrorFiltro('falta cerrar un paréntesis');
+      if (tomar() !== ')') throw new ErrorFiltro(tr("falta cerrar un paréntesis"));
       return p;
     }
     if (OPERADORES.includes(ver() ?? '')) {
       const op = tomar();
       const valor = tomar();
-      if (valor === undefined) throw new ErrorFiltro(`falta el valor después de ${op}`);
+      if (valor === undefined) throw new ErrorFiltro(tr("falta el valor después de {0}", op));
       const campo = tok.toLowerCase();
       if (valores({ resumen: { capas: [], protocolo: '', info: '' }, largo: 0 } as unknown as Observacion, campo) === null) {
-        throw new ErrorFiltro(`campo desconocido: ${tok}`);
+        throw new ErrorFiltro(tr("campo desconocido: {0}", tok));
       }
       // Como en Wireshark: "!=" exige que el campo exista y que NINGUNO de sus valores sea igual
       // (ip.addr tiene dos: origen y destino); una trama sin IP no cumple "ip.addr != x".
@@ -125,11 +126,11 @@ export function compilarFiltro(texto: string): Pred {
       return (x) => valores(x, campo)!.some((v) => comparar(v, op, valor));
     }
     const proto = tok.toLowerCase();
-    if (!PROTOCOLOS.has(proto)) throw new ErrorFiltro(`protocolo o campo desconocido: ${tok}`);
+    if (!PROTOCOLOS.has(proto)) throw new ErrorFiltro(tr("protocolo o campo desconocido: {0}", tok));
     return (x) => x.resumen.capas.includes(proto);
   }
 
   const pred = o();
-  if (i < t.length) throw new ErrorFiltro(`sobra "${t.slice(i).join(' ')}"`);
+  if (i < t.length) throw new ErrorFiltro(tr("sobra \"{0}\"", t.slice(i).join(' ')));
   return pred;
 }
