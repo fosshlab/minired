@@ -15,6 +15,27 @@ TEXTOS = {
     'puerto fuera de rango': 'porta fora do intervalo',
     '\n  minired %s\n  Abrí en el navegador de esta máquina:\n\n    http://127.0.0.1:%d/#token=%s\n':
         '\n  minired %s\n  Abra no navegador desta máquina:\n\n    http://127.0.0.1:%d/#token=%s\n',
+    # modo hospedado
+    'dirección IPv4 donde escuchar (por defecto 127.0.0.1)':
+        'endereço IPv4 onde escutar (padrão 127.0.0.1)',
+    'valor adicional permitido en la cabecera Host (p. ej. el nombre que atiende el proxy)':
+        'valor adicional permitido no cabeçalho Host (p. ex. o nome atendido pelo proxy)',
+    'tomar el token de esta variable de entorno (al menos 32 caracteres) en vez de generarlo':
+        'ler o token desta variável de ambiente (pelo menos 32 caracteres) em vez de gerá-lo',
+    'fin de la sesión (segundos desde 1970): entonces se detiene la red y no se aceptan cambios':
+        'fim da sessão (segundos desde 1970): então a rede é parada e não se aceitam alterações',
+    '--vence ya pasó': '--vence já passou',
+    'la variable de entorno %s no existe o está vacía': 'a variável de ambiente %s não existe ou está vazia',
+    'el token de %s debe tener al menos 32 caracteres (letras, números, "-" o "_")':
+        'o token de %s deve ter pelo menos 32 caracteres (letras, números, "-" ou "_")',
+    '%s no es una dirección IPv4 válida': '%s não é um endereço IPv4 válido',
+    'host inválido: %s': 'host inválido: %s',
+    'aviso: escuchando en %s, fuera de esta máquina. Dejalo solo detrás de un proxy HTTPS y de un firewall que no deje llegar a nadie más.':
+        'aviso: escutando em %s, fora desta máquina. Deixe-o apenas atrás de um proxy HTTPS e de um firewall que não deixe mais ninguém chegar.',
+    '\n  minired %s\n  Escuchando en %s:%d (token tomado de %s)\n':
+        '\n  minired %s\n  Escutando em %s:%d (token obtido de %s)\n',
+    'la sesión de laboratorio terminó: la red se detuvo': 'a sessão de laboratório terminou: a rede foi parada',
+    'la sesión de laboratorio terminó': 'a sessão de laboratório terminou',
 
     # --- decodificação -----------------------------------------------------
     'Destino inalcanzable': 'Destino inalcançável',

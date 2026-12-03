@@ -80,7 +80,8 @@ localmente: `pip install mkdocs-material==9.5.49 mkdocs-static-i18n==1.2.3 && mk
 
 ## Seguridad
 
-- El servidor escucha **solo en 127.0.0.1**; no hay opción para exponerlo en la red.
+- Por defecto el servidor escucha **solo en 127.0.0.1**. El modo alojado (para servirlo detrás de un
+  proxy HTTPS, una VM descartable por persona) se activa con opciones explícitas: ver la instalación.
 - Cada arranque genera un **token** aleatorio: se exige en REST (`Authorization: Bearer`) y en
   WebSocket (subprotocolo), junto con el Origin. Se valida el Host (DNS rebinding), no hay CORS y
   la página usa una CSP estricta.

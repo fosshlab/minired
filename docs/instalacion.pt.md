@@ -36,10 +36,34 @@ superior. As mensagens de `minired gui` no terminal seguem o `LANG`.
 
 ## Segurança
 
-- O servidor escuta **só em 127.0.0.1**; não há opção para expô-lo na rede.
+- Por padrão o servidor escuta **só em 127.0.0.1**. A única exceção é o modo hospedado (abaixo),
+  pensado para ficar atrás de um proxy HTTPS.
 - Cada inicialização gera um **token** aleatório, exigido na API e nos WebSockets, junto com o
   Origin. O Host é validado (contra DNS rebinding), não há CORS e a página usa uma CSP estrita.
 - O terminal de cada equipamento é um shell root dentro do seu namespace.
+
+### Modo hospedado
+
+Para servir uma VM de laboratório descartável atrás de um proxy reverso HTTPS (uma VM por
+estudante e por sessão), `minired gui` aceita:
+
+| Opção | Para quê |
+|---|---|
+| `--escuchar IP` | IPv4 onde escutar (padrão `127.0.0.1`). Fora do loopback imprime um aviso. |
+| `--host NOME` | Valor adicional aceito no cabeçalho `Host` (repetível), p. ex. o nome atendido pelo proxy. |
+| `--origen-extra URL` | Origem adicional aceita (repetível), p. ex. `https://lab.example.org`. |
+| `--token-env VAR` | Lê o token dessa variável de ambiente (pelo menos 32 caracteres `A-Z a-z 0-9 - _`), não o imprime e a remove do ambiente antes de iniciar. |
+| `--vence EPOCH` | Fim da sessão (segundos desde 1970). Ao chegar, a rede é parada; pedidos que alteram algo recebem 410 e a interface mostra o tempo restante e um aviso. |
+
+```bash
+sudo MINIRED_TOKEN="$TOKEN" minired gui --escuchar 10.0.0.5 --puerto 8787 \
+  --host lab.example.org --origen-extra https://lab.example.org \
+  --token-env MINIRED_TOKEN --vence 1767225600
+```
+
+O proxy deve repassar `Host` e `Origin` sem alterá-los e suportar WebSocket. Os cabeçalhos
+`X-Forwarded-*` são ignorados. As demais proteções (token, Host, Origin, CSP) continuam iguais, e a
+porta só deve ser alcançável a partir do proxy (firewall ou rede privada).
 
 ## Testes
 

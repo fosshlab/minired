@@ -76,7 +76,8 @@ Detailed usage, tests and how the simulation works: the documentation site, in t
 
 ## Security
 
-- The server listens **only on 127.0.0.1**; there is no option to expose it on the network.
+- By default the server listens **only on 127.0.0.1**. Hosted mode (to serve it behind an HTTPS
+  proxy, one disposable VM per person) is enabled with explicit options: see the installation guide.
 - Each start generates a random **token**: it is required on REST (`Authorization: Bearer`) and on
   WebSockets (subprotocol), together with the Origin. The Host is validated (DNS rebinding), there is
   no CORS and the page uses a strict CSP.

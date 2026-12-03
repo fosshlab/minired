@@ -10,7 +10,7 @@ ativar os serviços do sistema: o minired inicia suas próprias instâncias dent
 python3 -m venv --system-site-packages ~/.venvs/minired     # vê o pacote mininet do sistema
 ~/.venvs/minired/bin/pip install -e '.[pruebas]'
 (cd gui && npm ci && npm run build)                          # ou copiar gui/dist já compilado
-sudo ~/.venvs/minired/bin/python -m minired gui              # escuta só em 127.0.0.1:8787
+sudo ~/.venvs/minired/bin/python -m minired gui              # por padrão escuta em 127.0.0.1:8787
 ```
 
 O comando mostra `http://127.0.0.1:8787/#token=…`: abra esse endereço completo no navegador da mesma
@@ -102,6 +102,6 @@ sudo ~/.venvs/minired/bin/python -m pytest -m root    # na VM: Mininet, OVS, tcp
 
 ## Segurança
 
-Só `127.0.0.1`; Host validado (DNS rebinding); token em `Authorization: Bearer` para REST e como
+Por padrão só `127.0.0.1` (modo hospedado: veja Instalação); Host validado (DNS rebinding); token em `Authorization: Bearer` para REST e como
 subprotocolo `token.<token>` nos WebSockets; Origin obrigatório nos WebSockets; sem CORS; CSP estrita.
 O terminal é um shell root dentro do namespace do nó: pensado para uma VM por estudante.

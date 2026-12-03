@@ -1,8 +1,13 @@
-"""`minired gui`: servidor local de la interfaz web (solo 127.0.0.1, con token)."""
+"""`minired gui`: servidor de la interfaz web, con token.
+
+Por defecto escucha solo en 127.0.0.1. El modo alojado (--escuchar, --host, --origen-extra,
+--token-env, --vence) sirve para una VM descartable detrás de un proxy HTTPS.
+"""
 
 import argparse
 import os
 import sys
+import time
 
 from . import __version__
 from .i18n import fijar_por_defecto, t
@@ -33,23 +38,46 @@ def main(argv=None):
     gui.add_argument('--token-archivo',
                      help=t('escribir el token en este archivo (permisos 0600) para pruebas automáticas'))
     gui.add_argument('--capturas', help=t('directorio base de las capturas (por defecto, el temporal)'))
+    gui.add_argument('--escuchar', default='127.0.0.1', metavar='IP',
+                     help=t('dirección IPv4 donde escuchar (por defecto 127.0.0.1)'))
+    gui.add_argument('--host', action='append', default=[], metavar='NOMBRE',
+                     help=t('valor adicional permitido en la cabecera Host (p. ej. el nombre que atiende el proxy)'))
+    gui.add_argument('--token-env', metavar='VAR',
+                     help=t('tomar el token de esta variable de entorno (al menos 32 caracteres) en vez de generarlo'))
+    gui.add_argument('--vence', type=int, metavar='EPOCH',
+                     help=t('fin de la sesión (segundos desde 1970): entonces se detiene la red y no se aceptan cambios'))
     args = parser.parse_args(argv)
+
+    # Las validaciones van antes de pedir root: así se prueban sin privilegios.
+    from .servidor.seguridad import direccion_escucha, host_permitido, nuevo_token, token_de_entorno
+    try:
+        escuchar, local = direccion_escucha(args.escuchar)
+        hosts = [host_permitido(h) for h in args.host]
+        token = token_de_entorno(args.token_env, os.environ) if args.token_env else nuevo_token()
+    except ValueError as exc:
+        parser.error(str(exc))
+    if not 1024 <= args.puerto <= 65535:
+        parser.error(t('puerto fuera de rango'))
+    if args.vence is not None and args.vence <= time.time():
+        parser.error(t('--vence ya pasó'))
+    if args.token_env:
+        # Las terminales y los procesos de Mininet heredarían el entorno: el token no va con ellos.
+        os.environ.pop(args.token_env, None)
 
     if os.geteuid() != 0:
         print(t('minired gui necesita root (Mininet crea namespaces, veth y bridges OVS).\n'
               'Ejecutalo con sudo dentro de la VM de laboratorio.'), file=sys.stderr)
         return 1
-    if not 1024 <= args.puerto <= 65535:
-        parser.error(t('puerto fuera de rango'))
 
     import uvicorn
 
     from .runtime.controlador import Controlador
     from .runtime.edunet import RedMininet
     from .servidor.app import crear_app
-    from .servidor.seguridad import Config, nuevo_token
+    from .servidor.seguridad import Config
 
-    config = Config(puerto=args.puerto, token=nuevo_token(), origenes_extra=args.origen_extra)
+    config = Config(puerto=args.puerto, token=token, origenes_extra=args.origen_extra,
+                    hosts_extra=hosts, vence=args.vence)
     if args.token_archivo:
         try:
             escribir_token(args.token_archivo, config.token)
@@ -58,9 +86,18 @@ def main(argv=None):
             return 1
     os.umask(0o077)
     app = crear_app(Controlador(RedMininet, args.capturas), config)
-    print(t('\n  minired %s\n  Abrí en el navegador de esta máquina:\n\n    http://127.0.0.1:%d/#token=%s\n')
-          % (__version__, args.puerto, config.token), flush=True)
-    uvicorn.run(app, host='127.0.0.1', port=args.puerto, log_level='warning', proxy_headers=False,
+    if not local:
+        print(t('aviso: escuchando en %s, fuera de esta máquina. Dejalo solo detrás de un proxy HTTPS '
+                'y de un firewall que no deje llegar a nadie más.') % escuchar, file=sys.stderr)
+    if args.token_env:
+        # El token lo tiene quien lo entregó: no se escribe en la salida (suele ir a un registro).
+        print(t('\n  minired %s\n  Escuchando en %s:%d (token tomado de %s)\n')
+              % (__version__, escuchar, args.puerto, args.token_env), flush=True)
+    else:
+        print(t('\n  minired %s\n  Abrí en el navegador de esta máquina:\n\n    http://127.0.0.1:%d/#token=%s\n')
+              % (__version__, args.puerto, config.token), flush=True)
+    # proxy_headers=False: X-Forwarded-* no cambia la dirección del cliente ni el esquema.
+    uvicorn.run(app, host=escuchar, port=args.puerto, log_level='warning', proxy_headers=False,
                 server_header=False, date_header=False, ws_max_size=1 << 20)
     return 0
 

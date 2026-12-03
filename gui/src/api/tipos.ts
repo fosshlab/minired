@@ -218,3 +218,7 @@ export interface VistaOsi {
   origen?: { dispositivo: string; nombre: string; tipo: TipoNodo | null; salida: CapaOsi[]; decisiones: Decision[] };
   estado_red: string[];
 }
+
+// Modo alojado (GET /api/estado): fin de la sesión y hora del servidor, en segundos desde 1970.
+// vence es null cuando la sesión no tiene fin.
+export interface EstadoSesion { vence: number | null; ahora: number }

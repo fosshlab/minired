@@ -78,7 +78,8 @@ Uso detalhado, testes e funcionamento da simulação: o site de documentação, 
 
 ## Segurança
 
-- O servidor escuta **só em 127.0.0.1**; não há opção para expô-lo na rede.
+- Por padrão o servidor escuta **só em 127.0.0.1**. O modo hospedado (para servi-lo atrás de um
+  proxy HTTPS, uma VM descartável por pessoa) é ativado com opções explícitas: veja a instalação.
 - Cada inicialização gera um **token** aleatório: é exigido no REST (`Authorization: Bearer`) e no
   WebSocket (subprotocolo), junto com o Origin. O Host é validado (DNS rebinding), não há CORS e a
   página usa uma CSP estrita.

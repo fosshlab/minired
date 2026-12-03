@@ -276,3 +276,8 @@ button.chico { font-size: 12px; padding: 2px 8px; margin: 0 0 8px; }
 button.energia { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 button.energia.apagado { background: var(--ok); color: #fff; border-color: var(--ok); }
 .nodo { position: relative; }
+
+/* Modo alojado: tiempo que queda de la sesión */
+.sesion { padding: 3px 10px; border-radius: 99px; background: #e0e7ff; color: #3730a3; font-size: 13px; font-variant-numeric: tabular-nums; }
+.sesion-poca { background: #fef9c3; color: #854d0e; }
+.sesion-vencida { background: #fee2e2; color: #991b1b; }

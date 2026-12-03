@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { api, ErrorApi, token } from './api/cliente';
-import type { Evento, Lab, Observacion } from './api/tipos';
+import type { EstadoSesion, Evento, Lab, Observacion } from './api/tipos';
+import { desdeEstado, minutos, restante, type Sesion } from './api/sesion';
 import { conectarEventos } from './api/ws';
 import { EJEMPLOS, useLab } from './estado/labStore';
 import { usePanel } from './estado/panelStore';
@@ -60,6 +61,30 @@ export function App() {
 
   useEffect(() => conectarEventos(procesarEvento, (c) => useLab.setState({ conectado: c })), []);
 
+  // Modo alojado: si el servidor tiene fecha de fin, se muestra cuánto queda. Al llegar a cero
+  // el servidor detiene la red por su cuenta; acá solo se avisa.
+  const [sesion, setSesion] = useState<Sesion | null>(null);
+  const [quedan, setQuedan] = useState<number | null>(null);
+  const [vencida, setVencida] = useState(false);
+  useEffect(() => {
+    if (!token) return;
+    let vigente = true;
+    api.get<EstadoSesion>('/api/estado')
+      .then((e) => { if (vigente) setSesion(desdeEstado(e, Date.now())); }).catch(() => {});
+    return () => { vigente = false; };
+  }, []);
+  useEffect(() => {
+    if (!sesion) return;
+    const contar = () => {
+      const s = restante(sesion, Date.now());
+      setQuedan(s);
+      if (s <= 0) setVencida(true);
+    };
+    contar();
+    const id = setInterval(contar, 10000);
+    return () => clearInterval(id);
+  }, [sesion]);
+
   // Luces de los puertos: estado real de cada interfaz, cada 2 s mientras la red está activa.
   useEffect(() => {
     if (estadoRed !== 'activa') return;
@@ -75,6 +100,7 @@ export function App() {
     try {
       await fn();
     } catch (e) {
+      if (e instanceof ErrorApi && e.estado === 410) setVencida(true);
       if (e instanceof ErrorApi) avisar(e.message, 'error', e.errores);
       else avisar(String(e));
     }
@@ -147,12 +173,24 @@ export function App() {
             {tr("Descargar PCAP")}
           </button>
         </div>
+        {vencida
+          ? <span className="sesion sesion-vencida">{tr("Sesión terminada")}</span>
+          : quedan !== null && (
+            <span className={`sesion ${quedan < 300 ? 'sesion-poca' : ''}`} title={tr("Tiempo que queda de esta sesión de laboratorio")}>
+              {tr("Sesión: {0} min", minutos(quedan))}
+            </span>)}
         {!conectado && <span className="desconectado">{tr("sin conexión con el servidor…")}</span>}
         <select className="idioma" value={idioma} aria-label={tr("Idioma")} title={tr("Idioma")}
           onChange={(e) => cambiarIdioma(e.target.value as Idioma)}>
           {IDIOMAS.map((i) => <option key={i.codigo} value={i.codigo}>{i.nombre}</option>)}
         </select>
       </header>
+
+      {vencida && (
+        <div className="mensaje mensaje-error" role="alert">
+          <span>{tr("La sesión de laboratorio terminó: la red se detuvo y no se aceptan más cambios. Con «Guardar» todavía podés descargar tu laboratorio.")}</span>
+        </div>
+      )}
 
       {(mensaje || errorRed) && (
         <div className={`mensaje mensaje-${mensaje?.tipo ?? 'error'}`} role="alert">

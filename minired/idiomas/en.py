@@ -15,6 +15,27 @@ TEXTOS = {
     'puerto fuera de rango': 'port out of range',
     '\n  minired %s\n  Abrí en el navegador de esta máquina:\n\n    http://127.0.0.1:%d/#token=%s\n':
         '\n  minired %s\n  Open in this machine\'s browser:\n\n    http://127.0.0.1:%d/#token=%s\n',
+    # modo alojado
+    'dirección IPv4 donde escuchar (por defecto 127.0.0.1)':
+        'IPv4 address to listen on (default 127.0.0.1)',
+    'valor adicional permitido en la cabecera Host (p. ej. el nombre que atiende el proxy)':
+        'additional allowed Host header value (e.g. the name served by the proxy)',
+    'tomar el token de esta variable de entorno (al menos 32 caracteres) en vez de generarlo':
+        'read the token from this environment variable (at least 32 characters) instead of generating one',
+    'fin de la sesión (segundos desde 1970): entonces se detiene la red y no se aceptan cambios':
+        'end of the session (seconds since 1970): the network is then stopped and no changes are accepted',
+    '--vence ya pasó': '--vence is already in the past',
+    'la variable de entorno %s no existe o está vacía': 'the environment variable %s does not exist or is empty',
+    'el token de %s debe tener al menos 32 caracteres (letras, números, "-" o "_")':
+        'the token in %s must have at least 32 characters (letters, digits, "-" or "_")',
+    '%s no es una dirección IPv4 válida': '%s is not a valid IPv4 address',
+    'host inválido: %s': 'invalid host: %s',
+    'aviso: escuchando en %s, fuera de esta máquina. Dejalo solo detrás de un proxy HTTPS y de un firewall que no deje llegar a nadie más.':
+        'warning: listening on %s, outside this machine. Only leave it behind an HTTPS proxy and a firewall that lets nobody else reach it.',
+    '\n  minired %s\n  Escuchando en %s:%d (token tomado de %s)\n':
+        '\n  minired %s\n  Listening on %s:%d (token taken from %s)\n',
+    'la sesión de laboratorio terminó: la red se detuvo': 'the lab session has ended: the network was stopped',
+    'la sesión de laboratorio terminó': 'the lab session has ended',
 
     # --- packet decoding ---------------------------------------------------
     'Destino inalcanzable': 'Destination unreachable',

@@ -4,7 +4,7 @@
 
 ```text
  navegador (React + React Flow + xterm.js)
-     │  REST + WebSocket (token, solo 127.0.0.1)
+     │  REST + WebSocket (token; 127.0.0.1 o modo alojado)
      ▼
  servidor FastAPI ──► controlador ──► worker (un hilo dueño de la red Mininet)
                           │                 │

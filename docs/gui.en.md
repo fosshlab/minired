@@ -10,7 +10,7 @@ enable the system services: minired starts its own instances inside each node).
 python3 -m venv --system-site-packages ~/.venvs/minired     # sees the system mininet package
 ~/.venvs/minired/bin/pip install -e '.[pruebas]'
 (cd gui && npm ci && npm run build)                          # or copy an already built gui/dist
-sudo ~/.venvs/minired/bin/python -m minired gui              # listens only on 127.0.0.1:8787
+sudo ~/.venvs/minired/bin/python -m minired gui              # by default listens on 127.0.0.1:8787
 ```
 
 The command prints `http://127.0.0.1:8787/#token=…`: open that full address in the browser of the
@@ -102,6 +102,6 @@ sudo ~/.venvs/minired/bin/python -m pytest -m root    # in the VM: Mininet, OVS,
 
 ## Security
 
-Only `127.0.0.1`; validated Host (DNS rebinding); token in `Authorization: Bearer` for REST and as
+Only `127.0.0.1` by default (hosted mode: see Installation); validated Host (DNS rebinding); token in `Authorization: Bearer` for REST and as
 the `token.<token>` subprotocol on WebSockets; mandatory Origin on WebSockets; no CORS; strict CSP.
 The terminal is a root shell inside the node's namespace: designed for one VM per student.

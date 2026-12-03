@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator, model_v
 from ..captura.disector import ErrorDisector
 from ..i18n import N_, fijar, t
 from ..modelo.topologia import ID_RE, Lab, PduSimple
-from ..runtime.controlador import Conflicto
+from ..runtime.controlador import ACTIVA, INICIANDO, Conflicto
 from .seguridad import (CABECERAS_SEGURIDAD, SUBPROTOCOLO, MiddlewareSeguridad,
                         politica_contenido)
 
@@ -23,6 +23,11 @@ DIST = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
 
 # Cuerpo máximo de un pedido: un laboratorio completo ocupa unas decenas de KB.
 MAX_CUERPO = 1 << 20
+# Cada cuánto se mira el reloj esperando el vencimiento de la sesión (el reloj de la VM puede
+# corregirse mientras tanto, así que no se duerme de una hasta el final).
+REVISION_VENCIMIENTO = 30
+# Métodos que no cambian nada: siguen andando después del vencimiento (la interfaz ve el estado).
+METODOS_LECTURA = ('GET', 'HEAD', 'OPTIONS')
 # Entrada de una terminal esperando que el proceso la lea. Si se llena (un proceso que no lee
 # stdin y un pegado grande), lo que sigue se descarta con un aviso en la misma terminal.
 MAX_ENTRADA_PTY = 64 * 1024
@@ -134,16 +139,50 @@ def ID():
 
 
 def crear_app(controlador, config):
+    async def vencer():
+        """Al vencer la sesión se detiene la red; se puede llamar varias veces."""
+        if controlador.estado in (ACTIVA, INICIANDO):
+            try:
+                await controlador.detener()   # espera a un inicio en curso (mismo candado)
+            except Conflicto:
+                pass                          # ya la detuvo otro pedido, o el inicio falló
+            except Exception:
+                pass                          # el error queda en el estado de la red
+
+    async def vigilar_vencimiento():
+        while True:
+            falta = config.vence - config.reloj()
+            if falta <= 0:
+                await vencer()
+                return
+            await asyncio.sleep(min(falta, REVISION_VENCIMIENTO))
+
     @contextlib.asynccontextmanager
     async def vida(app):
         controlador.conectar_bus(asyncio.get_running_loop())
+        vigia = asyncio.create_task(vigilar_vencimiento()) if config.vence is not None else None
         yield
+        if vigia is not None:
+            vigia.cancel()
         await controlador.apagar()
 
     app = FastAPI(title='minired', debug=False, lifespan=vida, docs_url=None, redoc_url=None,
                   openapi_url=None)
     app.state.controlador = controlador
     app.state.config = config
+    app.state.vencer = vencer
+
+    # Se registra antes que MiddlewareSeguridad para quedar por dentro: sin token no se llega
+    # acá y un pedido anónimo no se entera de si la sesión venció.
+    @app.middleware('http')
+    async def vencimiento(request: Request, call_next):
+        if config.vencida() and request.url.path.startswith('/api/'):
+            await vencer()
+            if request.method not in METODOS_LECTURA:
+                return JSONResponse({'detalle': t('la sesión de laboratorio terminó: la red se detuvo')},
+                                    status_code=410)
+        return await call_next(request)
+
     app.add_middleware(MiddlewareSeguridad, config=config)
 
     @app.middleware('http')
@@ -167,7 +206,9 @@ def crear_app(controlador, config):
 
     @app.get('/api/estado')
     async def estado():
-        return controlador.estado_dict()
+        # vence y ahora (del reloj de esta máquina) le permiten a la interfaz contar el tiempo
+        # restante aunque el reloj del navegador esté corrido.
+        return {**controlador.estado_dict(), 'vence': config.vence, 'ahora': int(config.reloj())}
 
     @app.get('/api/lab')
     async def leer_lab():
@@ -419,6 +460,10 @@ def crear_app(controlador, config):
         fijar(ws.query_params.get('idioma'))
         nodo = controlador.lab.nodo(nodo_id)
         await ws.accept(subprotocol=SUBPROTOCOLO)
+        if config.vencida():
+            await vencer()
+            await ws.close(4410, t('la sesión de laboratorio terminó'))
+            return
         if nodo is None or nodo.tipo.value == 'switch':
             await ws.close(4404, t('solo PC y routers tienen terminal'))
             return
