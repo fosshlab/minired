@@ -4,7 +4,7 @@ site_url: https://fosshlab.github.io/minired/
 repo_url: https://github.com/fosshlab/minired
 repo_name: fosshlab/minired
 edit_uri: edit/main/docs/
-copyright: Código bajo licencia BSD-3-Clause · FOSSHLab
+copyright: Código bajo licencia BSD-3-Clause · FOSSHLab - Miguel Méndez-Garabetti
 
 theme:
   name: material
@@ -52,7 +52,7 @@ plugins:
           name: English
           build: true
           site_description: A networking lab on top of Mininet with a web interface and real traffic simulation, Packet Tracer style.
-          copyright: Code under the BSD-3-Clause license · FOSSHLab
+          copyright: Code under the BSD-3-Clause license · FOSSHLab - Miguel Méndez-Garabetti
           admonition_translations:
             note: Note
           nav_translations:
@@ -71,7 +71,7 @@ plugins:
           name: Português
           build: true
           site_description: Um laboratório de redes sobre o Mininet com interface web e simulação de tráfego real, ao estilo Packet Tracer.
-          copyright: Código sob a licença BSD-3-Clause · FOSSHLab
+          copyright: Código sob a licença BSD-3-Clause · FOSSHLab - Miguel Méndez-Garabetti
           nav_translations:
             Inicio: Início
             Primeros pasos: Primeiros passos

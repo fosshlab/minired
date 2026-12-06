@@ -94,10 +94,9 @@ espanhol; as traduções ficam em `gui/src/i18n/` e `minired/idiomas/`. Veja
 ## Como citar
 
 Se você usa o minired em um curso, um trabalho ou uma publicação, os dados para citá-lo estão em
-[CITATION.cff](CITATION.cff); o GitHub os mostra com o botão **"Cite this repository"**. Um DOI do
-Zenodo será adicionado aqui com a primeira versão arquivada.
+[CITATION.cff](CITATION.cff); o GitHub os mostra com o botão **"Cite this repository"**.
 
-DOI: (pendente)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24886427.svg)](https://doi.org/10.5281/zenodo.24886427)
 
 ## Licença
 

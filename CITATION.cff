@@ -3,10 +3,11 @@ message: "If you use minired, please cite it using the metadata in this file."
 title: "minired"
 type: software
 version: "0.3.0"
+date-released: "2026-12-06"
 license: BSD-3-Clause
 repository-code: "https://github.com/fosshlab/minired"
 url: "https://fosshlab.github.io/minired/"
-# doi: (concept DOI de Zenodo: completar después de la primera release archivada)
+doi: "10.5281/zenodo.24886427"
 abstract: >-
   minired is an educational computer-networking lab: a web interface (React) over a
   real Mininet network, where students build topologies of PCs, switches, routers and
