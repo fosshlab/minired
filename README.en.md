@@ -95,7 +95,8 @@ translations live in `gui/src/i18n/` and `minired/idiomas/`. See
 If you use minired in a course, a project or a publication, the citation data is in
 [CITATION.cff](CITATION.cff); GitHub shows it through the **"Cite this repository"** button.
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24886427.svg)](https://doi.org/10.5281/zenodo.24886427)
+- **Software (v0.3.0):** [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24886427.svg)](https://doi.org/10.5281/zenodo.24886427) *(all versions: `10.5281/zenodo.24886426`)*
+- **Technical paper (preprint):** [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24886900.svg)](https://doi.org/10.5281/zenodo.24886900)
 
 ## License
 

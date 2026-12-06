@@ -92,7 +92,8 @@ localmente: `pip install mkdocs-material==9.5.49 mkdocs-static-i18n==1.2.3 && mk
 Si usás minired en un curso, un trabajo o una publicación, los datos para citarlo están en
 [CITATION.cff](CITATION.cff); GitHub los muestra con el botón **"Cite this repository"**.
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24886427.svg)](https://doi.org/10.5281/zenodo.24886427)
+- **Software (v0.3.0):** [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24886427.svg)](https://doi.org/10.5281/zenodo.24886427) *(todas las versiones: `10.5281/zenodo.24886426`)*
+- **Artículo técnico (preprint):** [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24886900.svg)](https://doi.org/10.5281/zenodo.24886900)
 
 ## Licencia
 

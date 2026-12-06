@@ -96,7 +96,8 @@ espanhol; as traduções ficam em `gui/src/i18n/` e `minired/idiomas/`. Veja
 Se você usa o minired em um curso, um trabalho ou uma publicação, os dados para citá-lo estão em
 [CITATION.cff](CITATION.cff); o GitHub os mostra com o botão **"Cite this repository"**.
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24886427.svg)](https://doi.org/10.5281/zenodo.24886427)
+- **Software (v0.3.0):** [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24886427.svg)](https://doi.org/10.5281/zenodo.24886427) *(todas as versões: `10.5281/zenodo.24886426`)*
+- **Artigo técnico (preprint):** [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24886900.svg)](https://doi.org/10.5281/zenodo.24886900)
 
 ## Licença
 
