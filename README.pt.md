@@ -1,6 +1,6 @@
 # minired
 
-[Español](README.md) · [English](README.en.md) · **Português** · Documentação: <https://fosshlab.github.io/minired/pt/>
+[Español](README.md) · [English](README.en.md) · **Português** · Documentação: <https://fosshlab.github.io/minired/pt/> · Testar on-line: <https://minired.fosshlab.org>
 
 Um laboratório de redes sobre o [Mininet](https://github.com/mininet/mininet) com interface web e
 **modo de simulação de tráfego real**. Monta-se a topologia no navegador (PC, switch, roteador,
@@ -14,7 +14,7 @@ O minired usa como motor o fork educacional
 [mendezgarabetti/mininet](https://github.com/mendezgarabetti/mininet) (2.3.1b4+edu.1).
 Os laboratórios do curso REDES101 estão em [fosshlab/redes101](https://github.com/fosshlab/redes101).
 
-## Estado: MVP
+## Funcionalidades
 
 Funciona e está testado com root em uma VM de laboratório:
 
@@ -46,8 +46,8 @@ A interface, as explicações da visão OSI e as mensagens do servidor estão em
 português** (seletor na barra superior; por padrão, o idioma do navegador).
 
 A simulação mostra a tag VLAN de cada quadro, decodifica DHCP, DNS, HTTP e OSPF e segue um pacote
-através de um NAT (com confiança "baixa"). Ainda não: STP, LACP, IPv6 nem edição com a rede em
-execução.
+através de um NAT (com confiança "baixa"). Escopo atual: não inclui STP, LACP, IPv6 nem edição com
+a rede em execução.
 
 ## Requisitos
 
